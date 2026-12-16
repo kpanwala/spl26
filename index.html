@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+  <title>SPL26 Live Cricket Rules Tracker</title>
+  <link rel="stylesheet" href="styles.css" />
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <h1>🏏 SPL26 Live</h1>
+      <span id="liveStatusDot" class="live-dot local">LIVE · Local</span>
+    </div>
+    <div>
+      <button id="openLoginBtn" class="btn btn-secondary btn-sm">Admin Login</button>
+      <button id="adminLogoutBtn" class="btn btn-danger btn-sm hidden">Exit Admin</button>
+    </div>
+  </header>
+
+  <main>
+    <!-- SCREEN 1: NORMAL USER (DEFAULT LIVE VIEWER) -->
+    <section id="viewerScreen">
+      <div class="card">
+        <div class="match-header">
+          <span id="vMatchLabel" class="match-pill">Match #1</span>
+          <strong id="vMatchTeams" style="font-size:0.92rem;">Team Alpha vs Team Bravo</strong>
+        </div>
+        <div class="scoreboard">
+          <div class="stat-box"><div class="label">Overs</div><div class="value" id="vStatOvers">0.0/8</div></div>
+          <div class="stat-box"><div class="label">Wickets</div><div class="value" id="vStatWickets">0/7</div></div>
+          <div class="stat-box"><div class="label">Batters</div><div class="value" id="vStatBatters">0/8</div></div>
+          <div class="stat-box"><div class="label">Bowlers</div><div class="value" id="vStatBowlers">0/6</div></div>
+        </div>
+      </div>
+
+      <div class="viewer-toggle">
+        <button class="active" data-viewer-panel="batting">🏏 Next Batter</button>
+        <button data-viewer-panel="bowling">⚾ Next Bowler</button>
+      </div>
+
+      <div id="viewerBattingCard" class="card">
+        <div class="card-title">
+          <span>Who Can Bat Next</span>
+          <span id="vBatTeamName" class="muted"></span>
+        </div>
+        <div id="vBattingRule" class="rule-banner"></div>
+        <div class="muted" style="font-size:0.75rem; text-transform:uppercase;">Batting Order So Far</div>
+        <div id="vBattingOrder" class="pill-list"></div>
+        <ul id="vEligibleBatters" class="player-list"></ul>
+      </div>
+
+      <div id="viewerBowlingCard" class="card hidden">
+        <div class="card-title">
+          <span>Who Can Bowl Next Over</span>
+          <span id="vBowlTeamName" class="muted"></span>
+        </div>
+        <div id="vBowlingRule" class="rule-banner"></div>
+        <div class="muted" style="font-size:0.75rem; text-transform:uppercase;">Completed Overs</div>
+        <div id="vCompletedOvers" class="pill-list"></div>
+        <ul id="vEligibleBowlers" class="player-list"></ul>
+      </div>
+    </section>
+
+    <!-- SCREEN 2: ADMIN VIEW (AFTER LOGIN) -->
+    <section id="adminScreen" class="hidden">
+      <div class="admin-nav">
+        <button class="active" data-admin-tab="live">Live Controls</button>
+        <button data-admin-tab="teams">Teams</button>
+        <button data-admin-tab="history">Cooldowns</button>
+        <button data-admin-tab="db">Cloud Sync</button>
+      </div>
+
+      <div id="admin-live" class="admin-panel">
+        <div class="card">
+          <div class="card-title">
+            <span>Match Setup</span>
+            <div class="row">
+              <button id="aClearInningsBtn" class="btn btn-ghost btn-sm">Clear</button>
+              <button id="aSaveMatchBtn" class="btn btn-sm">Save Match</button>
+            </div>
+          </div>
+          <div class="row" style="margin-bottom:0.65rem;">
+            <select id="aMatchNum">
+              <option value="1">Match 1</option>
+              <option value="2">Match 2</option>
+              <option value="3">Match 3</option>
+              <option value="4">Match 4</option>
+              <option value="5">Match 5</option>
+              <option value="6">Match 6</option>
+              <option value="7">Semi-Final</option>
+              <option value="8">Final</option>
+            </select>
+            <select id="aBatTeam"></select>
+            <span class="muted">vs</span>
+            <select id="aBowlTeam"></select>
+          </div>
+          <label class="row muted" style="margin-bottom:0.7rem;">
+            <input type="checkbox" id="aEnforce34" checked />
+            Enforce A+B pair at #3 &amp; #4
+          </label>
+          <div class="scoreboard">
+            <div class="stat-box"><div class="label">Overs</div><div class="value" id="aStatOvers">0.0/8</div></div>
+            <div class="stat-box"><div class="label">Wickets</div><div class="value" id="aStatWickets">0/7</div></div>
+            <div class="stat-box"><div class="label">Batters</div><div class="value" id="aStatBatters">0/8</div></div>
+            <div class="stat-box"><div class="label">Bowlers</div><div class="value" id="aStatBowlers">0/6</div></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">
+            <span>Batting Control</span>
+            <button id="aAddWicketBtn" class="btn btn-danger btn-sm">+ Wicket</button>
+          </div>
+          <div id="aBattingRule" class="rule-banner"></div>
+          <div id="aBattingOrder" class="pill-list"></div>
+          <ul id="aEligibleBatters" class="player-list"></ul>
+          <div class="undo-bar">
+            <button id="aUndoBatterBtn" class="btn btn-secondary btn-sm">↩ Undo Last Batter</button>
+            <button id="aUndoWicketBtn" class="btn btn-secondary btn-sm">↩ Undo Wicket</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">
+            <span>Bowling Control</span>
+            <div class="row">
+              <button id="aAddBallBtn" class="btn btn-sm">+1 Ball</button>
+              <button id="aCompleteOverBtn" class="btn btn-secondary btn-sm">End Over</button>
+            </div>
+          </div>
+          <div id="aBowlingRule" class="rule-banner"></div>
+          <div id="aCompletedOvers" class="pill-list"></div>
+          <ul id="aEligibleBowlers" class="player-list"></ul>
+          <div class="undo-bar">
+            <button id="aUndoBallBtn" class="btn btn-secondary btn-sm">↩ Undo Ball</button>
+            <button id="aUndoOverBtn" class="btn btn-secondary btn-sm">↩ Undo Over / Bowler</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="admin-teams" class="admin-panel hidden">
+        <div class="space-between" style="margin-bottom:0.75rem;">
+          <span class="muted">4 Teams × 8 Players (auto-syncs live)</span>
+          <button id="aResetSampleBtn" class="btn btn-secondary btn-sm">Reset Sample</button>
+        </div>
+        <div id="aTeamsContainer"></div>
+      </div>
+
+      <div id="admin-history" class="admin-panel hidden">
+        <div class="card">
+          <div class="card-title">Pre-Match Cooldown Matrix</div>
+          <div class="row" style="margin-bottom:0.5rem;">
+            <select id="cooldownTeamSelect"></select>
+            <select id="cooldownMatchSelect">
+              <option value="2">Match 2</option>
+              <option value="3">Match 3</option>
+              <option value="4">Match 4</option>
+              <option value="5">Match 5</option>
+              <option value="6">Match 6</option>
+              <option value="7">Semi-Final</option>
+              <option value="8">Final</option>
+            </select>
+          </div>
+          <table>
+            <thead>
+              <tr><th>Player</th><th>Cat</th><th>Batting</th><th>Bowling</th></tr>
+            </thead>
+            <tbody id="cooldownTableBody"></tbody>
+          </table>
+        </div>
+        <div class="card">
+          <div class="card-title">Saved Match History</div>
+          <div id="aMatchHistoryList"></div>
+        </div>
+      </div>
+
+      <div id="admin-db" class="admin-panel hidden">
+        <div class="card">
+          <div class="card-title">Supabase Live Sync (Auto-Connected via .env)</div>
+          <p class="muted" style="margin-bottom:0.75rem;">
+            Pre-configured via <code>.env</code> / <code>env.js</code>. Make sure you have run <code>supabase-schema.sql</code> in your Supabase SQL Editor once.
+          </p>
+          <div style="display:flex; flex-direction:column; gap:0.6rem;">
+            <input id="sbUrl" type="text" placeholder="https://your-project.supabase.co" />
+            <input id="sbKey" type="password" placeholder="Supabase Anon / Publishable Key" />
+            <div class="row">
+              <button id="sbSaveBtn" class="btn">Push &amp; Sync Now</button>
+              <button id="sbPullBtn" class="btn btn-secondary">Pull Cloud Data</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="loginModal" class="modal-backdrop">
+    <div class="modal">
+      <div class="card-title">
+        <span>Admin Login</span>
+        <button id="closeLoginBtn" class="btn btn-ghost btn-sm">✕</button>
+      </div>
+      <form id="loginForm" style="display:flex; flex-direction:column; gap:0.65rem;">
+        <input id="loginUser" type="text" placeholder="Username" autocomplete="username" required />
+        <input id="loginPass" type="password" placeholder="Password" autocomplete="current-password" required />
+        <div id="loginError" style="color:var(--danger); font-size:0.82rem; min-height:1rem;"></div>
+        <button type="submit" class="btn">Login</button>
+      </form>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script src="env.js"></script>
+  <script src="rules-engine.js"></script>
+  <script src="db.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,10 @@
+{
+  "name": "cricket-tournament-live",
+  "version": "2.1.0",
+  "description": "Mobile-First Live Cricket Tournament Tracker (Viewer + Admin)",
+  "scripts": {
+    "build": "node build-env.js",
+    "dev": "node build-env.js && npx serve . -l 3000",
+    "start": "node build-env.js && npx serve . -l 3000"
+  }
+}
