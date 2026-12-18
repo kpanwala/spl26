@@ -1,14 +1,7 @@
-# SPL26 Live Cricket Tournament Tracker (v3)
+# SPL26 Live Cricket Tournament Tracker (v4)
 
 Zero SQL changes required — drop directly into your existing GitHub/Vercel repo.
 
-## What's New in v3
-- **Auto Match Number:** Automatically detects completed matches in Supabase and defaults to the next match number (e.g., if 2 matches are in DB, starts at Match #3).
-- **Full 2-Innings Match Flow:** Choose **Batting First** and **Bowling First**; tap **End Innings 1 → Start Innings 2** to auto-swap teams (with **↩ Back to Innings 1** undo); tap **✔ Finish Match & Save Both Innings** when the match ends.
-- **Last-Match-Played Rules Engine:** Cooldowns check each team/player's actual last played match(es) rather than global match numbers, enforcing 6 minimum bowlers and 1 Cat A + 1 Cat B 2-over bowlers.
-- **Faster Admin Bowling:** Removed `+1 Ball` and `Undo Ball` — log each over in 1 tap with `↩ Undo Over`.
-- **Daylight-Friendly Mobile Theme + Blocked Player Accordions:** Bright, high-contrast sports UI for outdoor mobile use, with expandable accordions on every blocked player explaining the exact match and reason.
-
-## Deploy to Vercel
-1. Replace the files in your GitHub repository with the contents of this folder and push.
-2. Vercel automatically runs `npm run build` (`build-env.js`) using your existing `SUPABASE_URL` and `SUPABASE_ANON_KEY` environment variables.
+## Fixed in v4
+- **6, 7, or 8 Bowlers Supported:** Enforces minimum 6 distinct bowlers without blocking the 7th or 8th bowler. Still enforces max 2 overs per bowler and prevents two bowlers from the same category (A or B) from bowling 2 overs each.
+- **0-Wicket Matches Count as Cooldown Served:** Cooldowns track matches played by the team (`teamPlayedMatchNumbers`), so even if openers finish an innings without losing a wicket, that match counts as 1 of 2 cooldown matches served (displayed clearly in blocked accordions and the Cooldowns matrix).

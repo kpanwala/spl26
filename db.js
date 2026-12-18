@@ -74,7 +74,6 @@ function normalizeLiveState(raw, teams, nextMatchNumber) {
     wickets: Number(raw.wickets) || 0,
     innings1Snapshot: raw.innings1Snapshot || null,
   };
-  // If match hasn't started yet and DB has newer matches, auto-advance matchNumber
   const isFresh =
     merged.currentInnings === 1 &&
     merged.battingOrder.length === 0 &&

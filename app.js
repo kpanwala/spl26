@@ -9,8 +9,8 @@ let liveState = window.TournamentDB.loadLocalLive(
 );
 let isSupabaseConnected = window.TournamentDB.initSupabase();
 let isAdmin = sessionStorage.getItem(ADMIN_SESSION_KEY) === "1";
-let viewerPanel = "batting"; // 'batting' | 'bowling'
-let adminTab = "live"; // 'live' | 'teams' | 'history' | 'db'
+let viewerPanel = "batting";
+let adminTab = "live";
 
 function showToast(msg) {
   const el = document.getElementById("toast");
@@ -119,7 +119,7 @@ function renderViewerScreen() {
   document.getElementById("vStatWickets").textContent = `${liveState.wickets}/7`;
   document.getElementById("vStatBatters").textContent = `${liveState.battingOrder.length}/8`;
   const distinctBowlers = new Set(liveState.bowlingOvers.map((o) => o.playerId));
-  document.getElementById("vStatBowlers").textContent = `${distinctBowlers.size}/6`;
+  document.getElementById("vStatBowlers").textContent = `${distinctBowlers.size}/6+`;
 
   document.getElementById("viewerBattingCard").classList.toggle("hidden", viewerPanel !== "batting");
   document.getElementById("viewerBowlingCard").classList.toggle("hidden", viewerPanel !== "bowling");
@@ -300,7 +300,6 @@ function renderAdminSelectors() {
   bowlFirstSel.value = liveState.team2Id;
   document.getElementById("aEnforce34").checked = !!liveState.enforce34Pair;
 
-  // Lock team dropdowns during Innings 2 so teams stay paired cleanly
   const isInnings2 = liveState.currentInnings === 2;
   batFirstSel.disabled = isInnings2;
   bowlFirstSel.disabled = isInnings2;
@@ -345,7 +344,6 @@ document.getElementById("aEnforce34").addEventListener("change", (e) => {
   syncLiveChange();
 });
 
-// Switch Innings 1 -> Innings 2
 document.getElementById("aStartInnings2Btn").addEventListener("click", () => {
   if (liveState.team1Id === liveState.team2Id) {
     return showToast("Select two different teams!");
@@ -370,7 +368,6 @@ document.getElementById("aStartInnings2Btn").addEventListener("click", () => {
   showToast("Innings 2 started — teams swapped!");
 });
 
-// Retract back to Innings 1 (if clicked by mistake)
 document.getElementById("aBackToInnings1Btn").addEventListener("click", () => {
   if (!liveState.innings1Snapshot) return;
   if (
@@ -391,7 +388,6 @@ document.getElementById("aBackToInnings1Btn").addEventListener("click", () => {
   showToast("Returned to Innings 1");
 });
 
-// Finish Match (Saves BOTH innings to DB and advances to next match #)
 document.getElementById("aFinishMatchBtn").addEventListener("click", async () => {
   if (liveState.currentInnings !== 2 || !liveState.innings1Snapshot) {
     return showToast("Complete both innings before finishing the match");
@@ -437,7 +433,6 @@ document.getElementById("aClearInningsBtn").addEventListener("click", () => {
   showToast("Current innings cleared");
 });
 
-// Batting controls + Undo
 document.getElementById("aAddWicketBtn").addEventListener("click", () => {
   if (liveState.battingOrder.length < 2) return showToast("Pick both openers first");
   if (liveState.wickets >= 7) return showToast("All out (7 wickets)");
@@ -460,7 +455,6 @@ document.getElementById("aUndoBatterBtn").addEventListener("click", () => {
   showToast("Last batter retracted");
 });
 
-// Bowling Undo (Over-by-over only — no ball buttons!)
 document.getElementById("aUndoOverBtn").addEventListener("click", () => {
   if (!liveState.bowlingOvers.length) return showToast("No over to retract");
   const removed = liveState.bowlingOvers.pop();
@@ -481,9 +475,8 @@ function renderAdminLive() {
   document.getElementById("aStatWickets").textContent = `${liveState.wickets}/7`;
   document.getElementById("aStatBatters").textContent = `${liveState.battingOrder.length}/8`;
   const distinctBowlers = new Set(liveState.bowlingOvers.map((o) => o.playerId));
-  document.getElementById("aStatBowlers").textContent = `${distinctBowlers.size}/6`;
+  document.getElementById("aStatBowlers").textContent = `${distinctBowlers.size}/6+`;
 
-  // Batting
   const batRoster = appData.players.filter((p) => p.team_id === liveState.battingTeamId);
   const batEval = window.TournamentRulesEngine.evaluateNextBatters({
     roster: batRoster,
@@ -530,7 +523,6 @@ function renderAdminLive() {
     batUl.appendChild(li);
   });
 
-  // Bowling (1-tap per over!)
   const bowlRoster = appData.players.filter((p) => p.team_id === liveState.bowlingTeamId);
   const bowlEval = window.TournamentRulesEngine.evaluateNextBowlers({
     roster: bowlRoster,
@@ -675,7 +667,7 @@ function renderAdminHistory() {
         <tr>
           <td><strong>${p.name}</strong></td>
           <td><span class="badge ${p.category === "A" ? "badge-a" : "badge-b"}">${p.category}</span></td>
-          <td>${op ? `<span class="badge badge-block">#5–#8 (M${op.matchNumber})</span>` : '<span class="badge badge-ok">Top-4 OK</span>'}</td>
+          <td>${op ? `<span class="badge badge-block">#5–#8 (M${op.matchNumber} · ${op.matchesServed}/2)</span>` : '<span class="badge badge-ok">Top-4 OK</span>'}</td>
           <td>${ov ? `<span class="badge badge-block">Max 1 (M${ov.matchNumber})</span>` : '<span class="badge badge-ok">2 Ov OK</span>'}</td>
         </tr>
       `;
@@ -688,7 +680,6 @@ function renderAdminHistory() {
     return;
   }
 
-  // Group innings by match_number for clean display
   const grouped = new Map();
   appData.matchRecords.forEach((m) => {
     if (!grouped.has(m.match_number)) grouped.set(m.match_number, []);

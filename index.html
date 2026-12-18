@@ -20,7 +20,7 @@
   </header>
 
   <main>
-    <!-- ==================== SCREEN 1: READ MODE (DEFAULT LIVE VIEWER) ==================== -->
+    <!-- SCREEN 1: READ MODE (DEFAULT LIVE VIEWER) -->
     <section id="viewerScreen">
       <div class="card match-hero">
         <div class="match-top">
@@ -32,7 +32,7 @@
           <div class="stat-box"><div class="label">Overs</div><div class="value" id="vStatOvers">0/8</div></div>
           <div class="stat-box"><div class="label">Wickets</div><div class="value" id="vStatWickets">0/7</div></div>
           <div class="stat-box"><div class="label">Batters</div><div class="value" id="vStatBatters">0/8</div></div>
-          <div class="stat-box"><div class="label">Bowlers</div><div class="value" id="vStatBowlers">0/6</div></div>
+          <div class="stat-box"><div class="label">Bowlers</div><div class="value" id="vStatBowlers">0/6+</div></div>
         </div>
       </div>
 
@@ -41,7 +41,6 @@
         <button data-viewer-panel="bowling">⚾ Next Bowler</button>
       </div>
 
-      <!-- Viewer Batting Card -->
       <div id="viewerBattingCard" class="card">
         <div class="card-title">
           <span>Who Can Bat Next</span>
@@ -64,7 +63,6 @@
         <div id="vBlockedBatters" class="player-list"></div>
       </div>
 
-      <!-- Viewer Bowling Card -->
       <div id="viewerBowlingCard" class="card hidden">
         <div class="card-title">
           <span>Who Can Bowl Next Over</span>
@@ -88,7 +86,7 @@
       </div>
     </section>
 
-    <!-- ==================== SCREEN 2: ADMIN VIEW (AFTER LOGIN) ==================== -->
+    <!-- SCREEN 2: ADMIN VIEW (AFTER LOGIN) -->
     <section id="adminScreen" class="hidden">
       <div class="admin-nav">
         <button class="active" data-admin-tab="live">Live Match</button>
@@ -97,7 +95,6 @@
         <button data-admin-tab="db">Sync</button>
       </div>
 
-      <!-- ADMIN TAB 1: LIVE 2-INNINGS CONTROLS -->
       <div id="admin-live" class="admin-panel">
         <div class="card match-hero">
           <div class="card-title">
@@ -140,7 +137,7 @@
             <div class="stat-box"><div class="label">Overs</div><div class="value" id="aStatOvers">0/8</div></div>
             <div class="stat-box"><div class="label">Wickets</div><div class="value" id="aStatWickets">0/7</div></div>
             <div class="stat-box"><div class="label">Batters</div><div class="value" id="aStatBatters">0/8</div></div>
-            <div class="stat-box"><div class="label">Bowlers</div><div class="value" id="aStatBowlers">0/6</div></div>
+            <div class="stat-box"><div class="label">Bowlers</div><div class="value" id="aStatBowlers">0/6+</div></div>
           </div>
 
           <div class="innings-action-bar">
@@ -150,7 +147,6 @@
           </div>
         </div>
 
-        <!-- Admin Batting Control -->
         <div class="card">
           <div class="card-title">
             <span>Batting · <span id="aBatTeamLabel" class="muted"></span></span>
@@ -165,7 +161,6 @@
           </div>
         </div>
 
-        <!-- Admin Bowling Control (1-Tap Over Logging — No Ball Buttons) -->
         <div class="card">
           <div class="card-title">
             <span>Bowling · <span id="aBowlTeamLabel" class="muted"></span></span>
@@ -177,13 +172,11 @@
         </div>
       </div>
 
-      <!-- ADMIN TAB 2: TEAMS -->
       <div id="admin-teams" class="admin-panel hidden">
         <p class="muted" style="margin-bottom:0.75rem;">Edit names, categories (A/B), or captains — changes sync live to Supabase.</p>
         <div id="aTeamsContainer"></div>
       </div>
 
-      <!-- ADMIN TAB 3: COOLDOWNS & HISTORY -->
       <div id="admin-history" class="admin-panel hidden">
         <div class="card">
           <div class="card-title">Pre-Match Cooldown Matrix</div>
@@ -214,7 +207,6 @@
         </div>
       </div>
 
-      <!-- ADMIN TAB 4: SUPABASE CLOUD SYNC -->
       <div id="admin-db" class="admin-panel hidden">
         <div class="card">
           <div class="card-title">Supabase Live Sync (Auto-Connected)</div>
@@ -234,7 +226,6 @@
     </section>
   </main>
 
-  <!-- ADMIN LOGIN MODAL -->
   <div id="loginModal" class="modal-backdrop">
     <div class="modal">
       <div class="card-title">
