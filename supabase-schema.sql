@@ -1,9 +1,4 @@
--- Run this SQL in your Supabase SQL Editor (https://supabase.com)
--- Optimized for minimal bandwidth on Supabase Free Tier:
--- 1) `live_state` holds ONE tiny row ('current') updated on every ball/wicket/undo.
--- 2) Viewers subscribe to Realtime changes on `live_state` only (no polling!).
--- 3) `teams`, `players`, and `match_records` are fetched once on load and only refreshed when `data_version` bumps.
-
+-- Existing schema (NO CHANGES NEEDED if you already ran this!)
 CREATE TABLE IF NOT EXISTS teams (
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL UNIQUE

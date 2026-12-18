@@ -1,23 +1,14 @@
-# SPL26 Live Cricket Tournament Tracker (Auto-Connected)
+# SPL26 Live Cricket Tournament Tracker (v3)
 
-Pre-configured with your Supabase project via `.env` and `build-env.js`.
+Zero SQL changes required — drop directly into your existing GitHub/Vercel repo.
 
-## 1. One-Time Database Setup
-Open your Supabase SQL Editor and run `supabase-schema.sql` once to create the tables and enable Realtime on `live_state`.
+## What's New in v3
+- **Auto Match Number:** Automatically detects completed matches in Supabase and defaults to the next match number (e.g., if 2 matches are in DB, starts at Match #3).
+- **Full 2-Innings Match Flow:** Choose **Batting First** and **Bowling First**; tap **End Innings 1 → Start Innings 2** to auto-swap teams (with **↩ Back to Innings 1** undo); tap **✔ Finish Match & Save Both Innings** when the match ends.
+- **Last-Match-Played Rules Engine:** Cooldowns check each team/player's actual last played match(es) rather than global match numbers, enforcing 6 minimum bowlers and 1 Cat A + 1 Cat B 2-over bowlers.
+- **Faster Admin Bowling:** Removed `+1 Ball` and `Undo Ball` — log each over in 1 tap with `↩ Undo Over`.
+- **Daylight-Friendly Mobile Theme + Blocked Player Accordions:** Bright, high-contrast sports UI for outdoor mobile use, with expandable accordions on every blocked player explaining the exact match and reason.
 
-## 2. Run Locally
-- **Quickest:** Double-click `index.html` (`env.js` is already pre-generated).
-- **Via Node:** Run `npm start` (regenerates `env.js` from `.env` and serves at `http://localhost:3000`).
-
-## 3. Deploy Free on Vercel
-1. Push this folder to GitHub (`.gitignore` excludes `.env` and `env.js`).
-2. Import the repo on `vercel.com`.
-3. In Vercel **Settings → Environment Variables**, add:
-   - `SUPABASE_URL`
-   - `SUPABASE_ANON_KEY`
-4. Deploy — `vercel.json` automatically runs `npm run build` to generate `env.js`.
-
-## Admin Login
-- **Username:** `spl26`
-- **Password:** `thankyou`
-# spl26
+## Deploy to Vercel
+1. Replace the files in your GitHub repository with the contents of this folder and push.
+2. Vercel automatically runs `npm run build` (`build-env.js`) using your existing `SUPABASE_URL` and `SUPABASE_ANON_KEY` environment variables.

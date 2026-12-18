@@ -1,58 +1,99 @@
 /**
- * Bandwidth-Optimized Persistence & Live Sync Layer
- * - Auto-connects to Supabase using window.ENV (generated from .env / Vercel env vars).
- * - Uses Supabase Realtime on a single `live_state` row (~1 KB payload per ball/wicket/undo).
+ * Bandwidth-Optimized Persistence & Live Sync Layer (Zero SQL Changes Needed)
+ * - Auto-connects to Supabase via window.ENV (.env / Vercel Environment Variables).
+ * - Syncs a single tiny `live_state` row (~1 KB) via Realtime WebSockets.
  */
 
-const STORAGE_KEY = "spl26_cricket_data_v2";
-const LIVE_KEY = "spl26_cricket_live_v2";
-const SUPABASE_CFG_KEY = "spl26_supabase_cfg_v2";
+const STORAGE_KEY = "spl26_cricket_data_v3";
+const LIVE_KEY = "spl26_cricket_live_v3";
+const SUPABASE_CFG_KEY = "spl26_supabase_cfg_v3";
 
 function createDefaultData() {
-  const teamNames = ["Team Alpha", "Team Bravo", "Team Charlie", "Team Delta"];
-  const teams = [];
+  const teams = [
+    { id: "team-1", name: "Royal Challengers" },
+    { id: "team-2", name: "Mavericks 8" },
+    { id: "team-3", name: "Devils" },
+    { id: "team-4", name: "Mastermind" },
+  ];
+  const rosters = {
+    "team-1": [
+      ["Raj Jariwala (Raja)", "B", true], ["Kalp Panwala", "B", false], ["Jenith Dudhwala", "B", false], ["Hardik Patel", "B", false],
+      ["Drashya Lineswala", "A", false], ["Sandeep Chapadiya", "A", false], ["Jignesh Gajiwala (Jiga)", "A", false], ["Soham Patel", "A", false],
+    ],
+    "team-2": [
+      ["Harsh Gajiwala", "B", true], ["Smit Jariwala", "B", false], ["Parthik Mamrawala", "B", false], ["Vivek Modi", "B", false],
+      ["Ketan Ghael", "A", false], ["Vrutik Dudhwala", "A", false], ["Hiren Soni", "A", false], ["Kamal Sakwala", "A", false],
+    ],
+    "team-3": [
+      ["Raj Patel", "B", true], ["Utsav Dixit", "B", false], ["Fenil Jariwala", "B", false], ["Dhruv Jadawala (Babu)", "B", false],
+      ["Rishi Dudhwala", "A", false], ["Sunil Vaghela", "A", false], ["Krunal Modi", "A", false], ["Sandeep Sakwala", "A", false],
+    ],
+    "team-4": [
+      ["Abhishek Patadiya", "B", true], ["Ratnesh Modi", "B", false], ["Prit Mamrawala", "B", false], ["Dhvanil Limdiwala (Dhavu)", "B", false],
+      ["Sunny Jariwala", "A", false], ["Jayesh Jariwala", "A", false], ["Rakesh Jariwala", "A", false], ["Bhavin Soni", "A", false],
+    ],
+  };
   const players = [];
-  teamNames.forEach((tName, tIdx) => {
-    const teamId = `team-${tIdx + 1}`;
-    teams.push({ id: teamId, name: tName });
-    for (let i = 1; i <= 8; i++) {
-      players.push({
-        id: `${teamId}-p${i}`,
-        team_id: teamId,
-        name: `${tName.split(" ")[1]} P${i}`,
-        category: i <= 4 ? "A" : "B",
-        is_captain: i === 1,
-      });
-    }
+  Object.entries(rosters).forEach(([teamId, list]) => {
+    list.forEach(([name, category, is_captain], idx) => {
+      players.push({ id: `${teamId}-p${idx + 1}`, team_id: teamId, name, category, is_captain });
+    });
   });
   return { teams, players, matchRecords: [], dataVersion: 1 };
 }
 
-function createDefaultLiveState(teams) {
+function createDefaultLiveState(teams, matchNumber = 1) {
+  const t1 = teams[0]?.id || "team-1";
+  const t2 = teams[1]?.id || "team-2";
   return {
-    matchNumber: 1,
-    battingTeamId: teams[0]?.id || "team-1",
-    bowlingTeamId: teams[1]?.id || "team-2",
+    matchNumber,
+    currentInnings: 1,
+    team1Id: t1,
+    team2Id: t2,
+    battingTeamId: t1,
+    bowlingTeamId: t2,
     enforce34Pair: true,
     battingOrder: [],
     wickets: 0,
     bowlingOvers: [],
-    currentOverBowlerId: null,
-    ballsInCurrentOver: 0,
+    innings1Snapshot: null,
   };
+}
+
+function normalizeLiveState(raw, teams, nextMatchNumber) {
+  const base = createDefaultLiveState(teams, nextMatchNumber);
+  if (!raw || !raw.battingTeamId) return base;
+  const merged = {
+    ...base,
+    ...raw,
+    currentInnings: raw.currentInnings === 2 ? 2 : 1,
+    team1Id: raw.team1Id || raw.battingTeamId || base.team1Id,
+    team2Id: raw.team2Id || raw.bowlingTeamId || base.team2Id,
+    battingOrder: Array.isArray(raw.battingOrder) ? raw.battingOrder : [],
+    bowlingOvers: Array.isArray(raw.bowlingOvers) ? raw.bowlingOvers : [],
+    wickets: Number(raw.wickets) || 0,
+    innings1Snapshot: raw.innings1Snapshot || null,
+  };
+  // If match hasn't started yet and DB has newer matches, auto-advance matchNumber
+  const isFresh =
+    merged.currentInnings === 1 &&
+    merged.battingOrder.length === 0 &&
+    merged.bowlingOvers.length === 0 &&
+    !merged.innings1Snapshot;
+  if (isFresh && merged.matchNumber < nextMatchNumber) {
+    merged.matchNumber = nextMatchNumber;
+  }
+  return merged;
 }
 
 window.TournamentDB = {
   supabaseClient: null,
   realtimeChannel: null,
-  localChannel: typeof BroadcastChannel !== "undefined" ? new BroadcastChannel("spl26_live_sync") : null,
+  localChannel: typeof BroadcastChannel !== "undefined" ? new BroadcastChannel("spl26_live_v3") : null,
 
   getSupabaseConfig() {
     if (window.ENV?.SUPABASE_URL && window.ENV?.SUPABASE_ANON_KEY) {
-      return {
-        url: window.ENV.SUPABASE_URL,
-        key: window.ENV.SUPABASE_ANON_KEY,
-      };
+      return { url: window.ENV.SUPABASE_URL, key: window.ENV.SUPABASE_ANON_KEY };
     }
     try {
       return JSON.parse(localStorage.getItem(SUPABASE_CFG_KEY) || "{}");
@@ -95,26 +136,21 @@ window.TournamentDB = {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
   },
 
-  loadLocalLive(teams) {
+  loadLocalLive(teams, nextMatchNumber = 1) {
     try {
-      const raw = localStorage.getItem(LIVE_KEY);
-      if (raw) return JSON.parse(raw);
-    } catch {}
-    const def = createDefaultLiveState(teams);
-    localStorage.setItem(LIVE_KEY, JSON.stringify(def));
-    return def;
+      const raw = JSON.parse(localStorage.getItem(LIVE_KEY) || "null");
+      return normalizeLiveState(raw, teams, nextMatchNumber);
+    } catch {
+      return createDefaultLiveState(teams, nextMatchNumber);
+    }
   },
 
   saveLocalLive(liveState) {
     localStorage.setItem(LIVE_KEY, JSON.stringify(liveState));
   },
 
-  resetSample() {
-    const data = createDefaultData();
-    const live = createDefaultLiveState(data.teams);
-    this.saveLocalData(data);
-    this.saveLocalLive(live);
-    return { data, live };
+  createFreshLiveState(teams, matchNumber) {
+    return createDefaultLiveState(teams, matchNumber);
   },
 
   async broadcastLiveState(liveState, dataVersion) {
@@ -123,14 +159,12 @@ window.TournamentDB = {
       this.localChannel.postMessage({ type: "LIVE_UPDATE", liveState, dataVersion });
     }
     if (!this.supabaseClient) return;
-    const { error } = await this.supabaseClient
-      .from("live_state")
-      .upsert({
-        id: "current",
-        payload: liveState,
-        data_version: dataVersion,
-        updated_at: new Date().toISOString(),
-      });
+    const { error } = await this.supabaseClient.from("live_state").upsert({
+      id: "current",
+      payload: liveState,
+      data_version: dataVersion,
+      updated_at: new Date().toISOString(),
+    });
     if (error) console.error("Live push error:", error.message);
   },
 
@@ -156,9 +190,14 @@ window.TournamentDB = {
     }
   },
 
-  async deleteMatchRecordCloud(matchId) {
+  async deleteMatchRecordsByNumberCloud(matchNumber) {
     if (!this.supabaseClient) return;
-    await this.supabaseClient.from("match_records").delete().eq("id", matchId);
+    await this.supabaseClient.from("match_records").delete().eq("match_number", matchNumber);
+  },
+
+  async deleteSingleMatchRecordCloud(id) {
+    if (!this.supabaseClient) return;
+    await this.supabaseClient.from("match_records").delete().eq("id", id);
   },
 
   async pullAllFromSupabase() {
@@ -166,7 +205,10 @@ window.TournamentDB = {
     const [tRes, pRes, mRes, lRes] = await Promise.all([
       this.supabaseClient.from("teams").select("id,name").order("id"),
       this.supabaseClient.from("players").select("id,team_id,name,category,is_captain").order("id"),
-      this.supabaseClient.from("match_records").select("id,match_number,batting_team_id,bowling_team_id,batting_order,bowling_overs").order("match_number"),
+      this.supabaseClient
+        .from("match_records")
+        .select("id,match_number,batting_team_id,bowling_team_id,batting_order,bowling_overs")
+        .order("match_number"),
       this.supabaseClient.from("live_state").select("payload,data_version").eq("id", "current").maybeSingle(),
     ]);
     if (tRes.error || pRes.error || mRes.error) {
@@ -175,16 +217,16 @@ window.TournamentDB = {
     const teams = tRes.data?.length ? tRes.data : null;
     if (!teams) return null;
 
+    const matchRecords = mRes.data || [];
+    const nextMatchNum = window.TournamentRulesEngine.getNextMatchNumber(matchRecords);
+
     const data = {
       teams,
       players: pRes.data || [],
-      matchRecords: mRes.data || [],
+      matchRecords,
       dataVersion: lRes.data?.data_version || 1,
     };
-    const live =
-      lRes.data?.payload && lRes.data.payload.battingTeamId
-        ? lRes.data.payload
-        : createDefaultLiveState(teams);
+    const live = normalizeLiveState(lRes.data?.payload, teams, nextMatchNum);
 
     this.saveLocalData(data);
     this.saveLocalLive(live);

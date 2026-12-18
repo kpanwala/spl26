@@ -3,18 +3,29 @@ const ADMIN_PASS = "thankyou";
 const ADMIN_SESSION_KEY = "spl26_admin_logged_in";
 
 let appData = window.TournamentDB.loadLocalData();
-let liveState = window.TournamentDB.loadLocalLive(appData.teams);
+let liveState = window.TournamentDB.loadLocalLive(
+  appData.teams,
+  window.TournamentRulesEngine.getNextMatchNumber(appData.matchRecords)
+);
 let isSupabaseConnected = window.TournamentDB.initSupabase();
 let isAdmin = sessionStorage.getItem(ADMIN_SESSION_KEY) === "1";
-let viewerPanel = "batting";
-let adminTab = "live";
+let viewerPanel = "batting"; // 'batting' | 'bowling'
+let adminTab = "live"; // 'live' | 'teams' | 'history' | 'db'
 
 function showToast(msg) {
   const el = document.getElementById("toast");
   el.textContent = msg;
   el.classList.add("show");
   clearTimeout(window._toastTimer);
-  window._toastTimer = setTimeout(() => el.classList.remove("show"), 2200);
+  window._toastTimer = setTimeout(() => el.classList.remove("show"), 2300);
+}
+
+function formatMatchLabel(num) {
+  if (num <= 6) return `Match #${num}`;
+  if (num === 7) return "Semi-Final 1 (M7)";
+  if (num === 8) return "Semi-Final 2 (M8)";
+  if (num === 9) return "Final (M9)";
+  return `Match #${num}`;
 }
 
 function updateHeaderUI() {
@@ -73,7 +84,7 @@ document.getElementById("loginForm").addEventListener("submit", (e) => {
     sessionStorage.setItem(ADMIN_SESSION_KEY, "1");
     loginModal.classList.remove("open");
     renderAll();
-    showToast("Admin mode enabled");
+    showToast("Admin mode unlocked");
   } else {
     document.getElementById("loginError").textContent = "Invalid username or password.";
   }
@@ -86,7 +97,7 @@ document.getElementById("adminLogoutBtn").addEventListener("click", () => {
   showToast("Switched to Viewer mode");
 });
 
-/* ==================== VIEWER SCREEN (DEFAULT, MOBILE-FIRST) ==================== */
+/* ==================== SCREEN 1: VIEWER (READ MODE + ACCORDIONS) ==================== */
 document.querySelectorAll("[data-viewer-panel]").forEach((btn) => {
   btn.addEventListener("click", () => {
     viewerPanel = btn.dataset.viewerPanel;
@@ -100,20 +111,20 @@ function renderViewerScreen() {
   const batTeam = appData.teams.find((t) => t.id === liveState.battingTeamId);
   const bowlTeam = appData.teams.find((t) => t.id === liveState.bowlingTeamId);
 
-  document.getElementById("vMatchLabel").textContent =
-    liveState.matchNumber <= 6 ? `Match #${liveState.matchNumber}` : liveState.matchNumber === 7 ? "Semi-Final" : "Final";
-  document.getElementById("vMatchTeams").textContent = `${batTeam?.name || "Batting"} vs ${bowlTeam?.name || "Bowling"}`;
+  document.getElementById("vMatchLabel").textContent = formatMatchLabel(liveState.matchNumber);
+  document.getElementById("vInningsPill").textContent = `Innings ${liveState.currentInnings} of 2`;
+  document.getElementById("vTeamsVersus").innerHTML = `${batTeam?.name || "Batting"} <span class="bat-tag">BATTING</span> <span class="muted">vs</span> ${bowlTeam?.name || "Bowling"}`;
 
-  document.getElementById("vStatOvers").textContent = `${liveState.bowlingOvers.length}.${liveState.ballsInCurrentOver}/8`;
+  document.getElementById("vStatOvers").textContent = `${liveState.bowlingOvers.length}/8`;
   document.getElementById("vStatWickets").textContent = `${liveState.wickets}/7`;
   document.getElementById("vStatBatters").textContent = `${liveState.battingOrder.length}/8`;
   const distinctBowlers = new Set(liveState.bowlingOvers.map((o) => o.playerId));
-  if (liveState.currentOverBowlerId) distinctBowlers.add(liveState.currentOverBowlerId);
   document.getElementById("vStatBowlers").textContent = `${distinctBowlers.size}/6`;
 
   document.getElementById("viewerBattingCard").classList.toggle("hidden", viewerPanel !== "batting");
   document.getElementById("viewerBowlingCard").classList.toggle("hidden", viewerPanel !== "bowling");
 
+  // --- Batting Evaluation ---
   const batRoster = appData.players.filter((p) => p.team_id === liveState.battingTeamId);
   const batEval = window.TournamentRulesEngine.evaluateNextBatters({
     roster: batRoster,
@@ -122,6 +133,7 @@ function renderViewerScreen() {
     matchRecords: appData.matchRecords,
     currentBattingOrder: liveState.battingOrder,
     enforce34Pair: liveState.enforce34Pair,
+    teams: appData.teams,
   });
 
   document.getElementById("vBatTeamName").textContent = batTeam?.name || "";
@@ -135,24 +147,58 @@ function renderViewerScreen() {
         .join("")
     : `<span class="muted">Waiting for openers...</span>`;
 
-  document.getElementById("vEligibleBatters").innerHTML = batEval.players
-    .map(
-      ({ player, eligible, reason }) => `
-      <li class="player-item ${eligible ? "eligible" : "blocked"}">
-        <div>
-          <div class="player-name">
-            ${player.name}
-            <span class="badge ${player.category === "A" ? "badge-a" : "badge-b"}">Cat ${player.category}</span>
-            ${player.is_captain ? '<span class="badge badge-cap">C</span>' : ""}
-          </div>
-          <div class="player-reason">${reason}</div>
-        </div>
-        <span class="badge ${eligible ? "badge-ok" : "badge-block"}">${eligible ? "Can Bat" : "Blocked"}</span>
-      </li>
-    `
-    )
-    .join("");
+  const eligibleBatters = batEval.players.filter((x) => x.eligible);
+  const blockedBatters = batEval.players.filter((x) => !x.eligible);
 
+  document.getElementById("vEligibleBattersCount").textContent = `${eligibleBatters.length} eligible`;
+  document.getElementById("vEligibleBatters").innerHTML = eligibleBatters.length
+    ? eligibleBatters
+        .map(
+          ({ player, shortReason }) => `
+        <li class="player-item eligible">
+          <div>
+            <div class="player-name">
+              ${player.name}
+              <span class="badge ${player.category === "A" ? "badge-a" : "badge-b"}">Cat ${player.category}</span>
+              ${player.is_captain ? '<span class="badge badge-cap">C</span>' : ""}
+            </div>
+            <div class="player-reason">${shortReason}</div>
+          </div>
+          <span class="badge badge-ok">Can Bat</span>
+        </li>
+      `
+        )
+        .join("")
+    : `<li class="muted" style="padding:0.4rem 0;">No eligible batters remaining.</li>`;
+
+  document.getElementById("vBlockedBattersCount").textContent = `${blockedBatters.length} · Tap to see why`;
+  document.getElementById("vBlockedBatters").innerHTML = blockedBatters.length
+    ? blockedBatters
+        .map(
+          ({ player, shortReason, detailExplanation }) => `
+        <details class="blocked-accordion">
+          <summary>
+            <div>
+              <div class="player-name">
+                ${player.name}
+                <span class="badge ${player.category === "A" ? "badge-a" : "badge-b"}">Cat ${player.category}</span>
+                ${player.is_captain ? '<span class="badge badge-cap">C</span>' : ""}
+              </div>
+              <div class="player-reason">${shortReason}</div>
+            </div>
+            <div>
+              <span class="badge badge-block">Blocked</span>
+              <span class="acc-chevron">▼</span>
+            </div>
+          </summary>
+          <div class="acc-body">${detailExplanation}</div>
+        </details>
+      `
+        )
+        .join("")
+    : `<p class="muted">No players blocked right now.</p>`;
+
+  // --- Bowling Evaluation ---
   const bowlRoster = appData.players.filter((p) => p.team_id === liveState.bowlingTeamId);
   const bowlEval = window.TournamentRulesEngine.evaluateNextBowlers({
     roster: bowlRoster,
@@ -160,43 +206,70 @@ function renderViewerScreen() {
     currentMatchNumber: liveState.matchNumber,
     matchRecords: appData.matchRecords,
     currentBowlingOvers: liveState.bowlingOvers,
+    teams: appData.teams,
   });
 
-  const activeBowler = bowlRoster.find((p) => p.id === liveState.currentOverBowlerId);
   document.getElementById("vBowlTeamName").textContent = bowlTeam?.name || "";
-  document.getElementById("vBowlingRule").textContent = activeBowler
-    ? `Bowling Now (Over ${liveState.bowlingOvers.length + 1}, Ball ${liveState.ballsInCurrentOver}/6): ${activeBowler.name} (Cat ${activeBowler.category})`
-    : bowlEval.ruleNote;
-
+  document.getElementById("vBowlingRule").textContent = bowlEval.ruleNote;
   document.getElementById("vCompletedOvers").innerHTML = liveState.bowlingOvers.length
     ? liveState.bowlingOvers
         .map((o) => {
           const p = bowlRoster.find((pl) => pl.id === o.playerId);
-          return `<span class="pill">Ov ${o.overNumber}: ${p?.name || "?"}</span>`;
+          return `<span class="pill">Ov ${o.overNumber}: ${p?.name || "?"} (${p?.category})</span>`;
         })
         .join("")
-    : `<span class="muted">No overs completed yet.</span>`;
+    : `<span class="muted">No overs bowled yet.</span>`;
 
-  document.getElementById("vEligibleBowlers").innerHTML = bowlEval.players
-    .map(({ player, eligible, reason }) => {
-      const isCurrent = player.id === liveState.currentOverBowlerId;
-      return `
-        <li class="player-item ${isCurrent ? "active-bowler" : eligible ? "eligible" : "blocked"}">
+  const eligibleBowlers = bowlEval.players.filter((x) => x.eligible);
+  const blockedBowlers = bowlEval.players.filter((x) => !x.eligible);
+
+  document.getElementById("vEligibleBowlersCount").textContent = `${eligibleBowlers.length} eligible`;
+  document.getElementById("vEligibleBowlers").innerHTML = eligibleBowlers.length
+    ? eligibleBowlers
+        .map(
+          ({ player, shortReason }) => `
+        <li class="player-item eligible">
           <div>
             <div class="player-name">
               ${player.name}
               <span class="badge ${player.category === "A" ? "badge-a" : "badge-b"}">Cat ${player.category}</span>
               ${player.is_captain ? '<span class="badge badge-cap">C</span>' : ""}
             </div>
-            <div class="player-reason">${isCurrent ? "Currently bowling this over" : reason}</div>
+            <div class="player-reason">${shortReason}</div>
           </div>
-          <span class="badge ${isCurrent ? "badge-cap" : eligible ? "badge-ok" : "badge-block"}">
-            ${isCurrent ? "Bowling" : eligible ? "Can Bowl" : "Blocked"}
-          </span>
+          <span class="badge badge-ok">Can Bowl</span>
         </li>
-      `;
-    })
-    .join("");
+      `
+        )
+        .join("")
+    : `<li class="muted" style="padding:0.4rem 0;">All 8 overs completed.</li>`;
+
+  document.getElementById("vBlockedBowlersCount").textContent = `${blockedBowlers.length} · Tap to see why`;
+  document.getElementById("vBlockedBowlers").innerHTML = blockedBowlers.length
+    ? blockedBowlers
+        .map(
+          ({ player, shortReason, detailExplanation }) => `
+        <details class="blocked-accordion">
+          <summary>
+            <div>
+              <div class="player-name">
+                ${player.name}
+                <span class="badge ${player.category === "A" ? "badge-a" : "badge-b"}">Cat ${player.category}</span>
+                ${player.is_captain ? '<span class="badge badge-cap">C</span>' : ""}
+              </div>
+              <div class="player-reason">${shortReason}</div>
+            </div>
+            <div>
+              <span class="badge badge-block">Blocked</span>
+              <span class="acc-chevron">▼</span>
+            </div>
+          </summary>
+          <div class="acc-body">${detailExplanation}</div>
+        </details>
+      `
+        )
+        .join("")
+    : `<p class="muted">No bowlers blocked right now.</p>`;
 }
 
 /* ==================== ADMIN NAVIGATION ==================== */
@@ -211,21 +284,27 @@ document.querySelectorAll("[data-admin-tab]").forEach((btn) => {
   });
 });
 
-/* ==================== ADMIN: LIVE CONTROLS + UNDO/RETRACT ==================== */
+/* ==================== ADMIN: 2-INNINGS MATCH SETUP & LIVE CONTROLS ==================== */
 function renderAdminSelectors() {
   const opts = appData.teams.map((t) => `<option value="${t.id}">${t.name}</option>`).join("");
-  const batSel = document.getElementById("aBatTeam");
-  const bowlSel = document.getElementById("aBowlTeam");
+  const batFirstSel = document.getElementById("aBatFirstTeam");
+  const bowlFirstSel = document.getElementById("aBowlFirstTeam");
   const cdSel = document.getElementById("cooldownTeamSelect");
 
-  batSel.innerHTML = opts;
-  bowlSel.innerHTML = opts;
+  batFirstSel.innerHTML = opts;
+  bowlFirstSel.innerHTML = opts;
   cdSel.innerHTML = opts;
 
   document.getElementById("aMatchNum").value = String(liveState.matchNumber);
-  batSel.value = liveState.battingTeamId;
-  bowlSel.value = liveState.bowlingTeamId;
+  batFirstSel.value = liveState.team1Id;
+  bowlFirstSel.value = liveState.team2Id;
   document.getElementById("aEnforce34").checked = !!liveState.enforce34Pair;
+
+  // Lock team dropdowns during Innings 2 so teams stay paired cleanly
+  const isInnings2 = liveState.currentInnings === 2;
+  batFirstSel.disabled = isInnings2;
+  bowlFirstSel.disabled = isInnings2;
+  document.getElementById("aMatchNum").disabled = isInnings2;
 }
 
 document.getElementById("aMatchNum").addEventListener("change", (e) => {
@@ -233,18 +312,31 @@ document.getElementById("aMatchNum").addEventListener("change", (e) => {
   syncLiveChange();
 });
 
-document.getElementById("aBatTeam").addEventListener("change", (e) => {
-  liveState.battingTeamId = e.target.value;
+document.getElementById("aBatFirstTeam").addEventListener("change", (e) => {
+  liveState.team1Id = e.target.value;
+  if (liveState.team2Id === liveState.team1Id) {
+    const other = appData.teams.find((t) => t.id !== liveState.team1Id);
+    if (other) liveState.team2Id = other.id;
+  }
+  liveState.battingTeamId = liveState.team1Id;
+  liveState.bowlingTeamId = liveState.team2Id;
   liveState.battingOrder = [];
   liveState.wickets = 0;
+  liveState.bowlingOvers = [];
   syncLiveChange();
 });
 
-document.getElementById("aBowlTeam").addEventListener("change", (e) => {
-  liveState.bowlingTeamId = e.target.value;
+document.getElementById("aBowlFirstTeam").addEventListener("change", (e) => {
+  liveState.team2Id = e.target.value;
+  if (liveState.team1Id === liveState.team2Id) {
+    const other = appData.teams.find((t) => t.id !== liveState.team2Id);
+    if (other) liveState.team1Id = other.id;
+  }
+  liveState.battingTeamId = liveState.team1Id;
+  liveState.bowlingTeamId = liveState.team2Id;
+  liveState.battingOrder = [];
+  liveState.wickets = 0;
   liveState.bowlingOvers = [];
-  liveState.currentOverBowlerId = null;
-  liveState.ballsInCurrentOver = 0;
   syncLiveChange();
 });
 
@@ -253,6 +345,99 @@ document.getElementById("aEnforce34").addEventListener("change", (e) => {
   syncLiveChange();
 });
 
+// Switch Innings 1 -> Innings 2
+document.getElementById("aStartInnings2Btn").addEventListener("click", () => {
+  if (liveState.team1Id === liveState.team2Id) {
+    return showToast("Select two different teams!");
+  }
+  if (!liveState.battingOrder.length && !liveState.bowlingOvers.length) {
+    return showToast("Log Innings 1 data before starting Innings 2");
+  }
+  liveState.innings1Snapshot = {
+    battingTeamId: liveState.battingTeamId,
+    bowlingTeamId: liveState.bowlingTeamId,
+    battingOrder: [...liveState.battingOrder],
+    wickets: liveState.wickets,
+    bowlingOvers: [...liveState.bowlingOvers],
+  };
+  liveState.currentInnings = 2;
+  liveState.battingTeamId = liveState.team2Id;
+  liveState.bowlingTeamId = liveState.team1Id;
+  liveState.battingOrder = [];
+  liveState.wickets = 0;
+  liveState.bowlingOvers = [];
+  syncLiveChange();
+  showToast("Innings 2 started — teams swapped!");
+});
+
+// Retract back to Innings 1 (if clicked by mistake)
+document.getElementById("aBackToInnings1Btn").addEventListener("click", () => {
+  if (!liveState.innings1Snapshot) return;
+  if (
+    (liveState.battingOrder.length > 0 || liveState.bowlingOvers.length > 0) &&
+    !confirm("Going back to Innings 1 will discard Innings 2 entries. Continue?")
+  ) {
+    return;
+  }
+  const snap = liveState.innings1Snapshot;
+  liveState.currentInnings = 1;
+  liveState.battingTeamId = snap.battingTeamId;
+  liveState.bowlingTeamId = snap.bowlingTeamId;
+  liveState.battingOrder = [...snap.battingOrder];
+  liveState.wickets = snap.wickets;
+  liveState.bowlingOvers = [...snap.bowlingOvers];
+  liveState.innings1Snapshot = null;
+  syncLiveChange();
+  showToast("Returned to Innings 1");
+});
+
+// Finish Match (Saves BOTH innings to DB and advances to next match #)
+document.getElementById("aFinishMatchBtn").addEventListener("click", async () => {
+  if (liveState.currentInnings !== 2 || !liveState.innings1Snapshot) {
+    return showToast("Complete both innings before finishing the match");
+  }
+  const nowTs = Date.now();
+  const snap1 = liveState.innings1Snapshot;
+
+  const rec1 = {
+    id: `m${liveState.matchNumber}-inn1-${snap1.battingTeamId}-${nowTs}`,
+    match_number: liveState.matchNumber,
+    batting_team_id: snap1.battingTeamId,
+    bowling_team_id: snap1.bowlingTeamId,
+    batting_order: [...snap1.battingOrder],
+    bowling_overs: [...snap1.bowlingOvers],
+    created_at: new Date().toISOString(),
+  };
+
+  const rec2 = {
+    id: `m${liveState.matchNumber}-inn2-${liveState.battingTeamId}-${nowTs + 1}`,
+    match_number: liveState.matchNumber,
+    batting_team_id: liveState.battingTeamId,
+    bowling_team_id: liveState.bowlingTeamId,
+    batting_order: [...liveState.battingOrder],
+    bowling_overs: [...liveState.bowlingOvers],
+    created_at: new Date().toISOString(),
+  };
+
+  appData.matchRecords.push(rec1, rec2);
+
+  const nextMatchNum = window.TournamentRulesEngine.getNextMatchNumber(appData.matchRecords);
+  liveState = window.TournamentDB.createFreshLiveState(appData.teams, nextMatchNum);
+
+  await syncStaticAndLive();
+  showToast(`Match #${rec1.match_number} completed! Ready for Match #${nextMatchNum}`);
+});
+
+document.getElementById("aClearInningsBtn").addEventListener("click", () => {
+  if (!confirm(`Clear current Innings ${liveState.currentInnings} entries?`)) return;
+  liveState.battingOrder = [];
+  liveState.wickets = 0;
+  liveState.bowlingOvers = [];
+  syncLiveChange();
+  showToast("Current innings cleared");
+});
+
+// Batting controls + Undo
 document.getElementById("aAddWicketBtn").addEventListener("click", () => {
   if (liveState.battingOrder.length < 2) return showToast("Pick both openers first");
   if (liveState.wickets >= 7) return showToast("All out (7 wickets)");
@@ -275,110 +460,30 @@ document.getElementById("aUndoBatterBtn").addEventListener("click", () => {
   showToast("Last batter retracted");
 });
 
-document.getElementById("aAddBallBtn").addEventListener("click", () => {
-  if (liveState.bowlingOvers.length >= 8) return showToast("8 overs complete");
-  if (!liveState.currentOverBowlerId) return showToast("Select a bowler first");
-  liveState.ballsInCurrentOver += 1;
-  if (liveState.ballsInCurrentOver >= 6) {
-    liveState.bowlingOvers.push({
-      overNumber: liveState.bowlingOvers.length + 1,
-      playerId: liveState.currentOverBowlerId,
-    });
-    liveState.currentOverBowlerId = null;
-    liveState.ballsInCurrentOver = 0;
-    showToast(`Over ${liveState.bowlingOvers.length} completed`);
-  }
-  syncLiveChange();
-});
-
-document.getElementById("aCompleteOverBtn").addEventListener("click", () => {
-  if (liveState.bowlingOvers.length >= 8) return showToast("8 overs complete");
-  if (!liveState.currentOverBowlerId) return showToast("Select a bowler first");
-  liveState.bowlingOvers.push({
-    overNumber: liveState.bowlingOvers.length + 1,
-    playerId: liveState.currentOverBowlerId,
-  });
-  liveState.currentOverBowlerId = null;
-  liveState.ballsInCurrentOver = 0;
-  syncLiveChange();
-  showToast(`Over ${liveState.bowlingOvers.length} logged`);
-});
-
-document.getElementById("aUndoBallBtn").addEventListener("click", () => {
-  if (liveState.ballsInCurrentOver > 0) {
-    liveState.ballsInCurrentOver -= 1;
-    syncLiveChange();
-    showToast("1 ball retracted");
-  } else if (liveState.bowlingOvers.length > 0 && !liveState.currentOverBowlerId) {
-    const lastOver = liveState.bowlingOvers.pop();
-    liveState.currentOverBowlerId = lastOver.playerId;
-    liveState.ballsInCurrentOver = 5;
-    syncLiveChange();
-    showToast(`Reopened Over ${lastOver.overNumber} at 5 balls`);
-  } else {
-    showToast("No ball to retract");
-  }
-});
-
+// Bowling Undo (Over-by-over only — no ball buttons!)
 document.getElementById("aUndoOverBtn").addEventListener("click", () => {
-  if (liveState.currentOverBowlerId) {
-    liveState.currentOverBowlerId = null;
-    liveState.ballsInCurrentOver = 0;
-    syncLiveChange();
-    showToast("Active bowler cleared");
-  } else if (liveState.bowlingOvers.length > 0) {
-    const removed = liveState.bowlingOvers.pop();
-    syncLiveChange();
-    showToast(`Over ${removed.overNumber} retracted`);
-  } else {
-    showToast("No over to retract");
-  }
-});
-
-document.getElementById("aClearInningsBtn").addEventListener("click", () => {
-  if (!confirm("Clear current live innings?")) return;
-  liveState.battingOrder = [];
-  liveState.wickets = 0;
-  liveState.bowlingOvers = [];
-  liveState.currentOverBowlerId = null;
-  liveState.ballsInCurrentOver = 0;
+  if (!liveState.bowlingOvers.length) return showToast("No over to retract");
+  const removed = liveState.bowlingOvers.pop();
   syncLiveChange();
-  showToast("Live innings cleared");
-});
-
-document.getElementById("aSaveMatchBtn").addEventListener("click", async () => {
-  if (liveState.battingTeamId === liveState.bowlingTeamId) {
-    return showToast("Batting & Bowling teams must differ");
-  }
-  if (!liveState.battingOrder.length && !liveState.bowlingOvers.length) {
-    return showToast("Log batting or bowling data first");
-  }
-  appData.matchRecords.push({
-    id: `m${liveState.matchNumber}-${liveState.battingTeamId}-${Date.now()}`,
-    match_number: liveState.matchNumber,
-    batting_team_id: liveState.battingTeamId,
-    bowling_team_id: liveState.bowlingTeamId,
-    batting_order: [...liveState.battingOrder],
-    bowling_overs: [...liveState.bowlingOvers],
-    created_at: new Date().toISOString(),
-  });
-  liveState.battingOrder = [];
-  liveState.wickets = 0;
-  liveState.bowlingOvers = [];
-  liveState.currentOverBowlerId = null;
-  liveState.ballsInCurrentOver = 0;
-  await syncStaticAndLive();
-  showToast("Match saved to history!");
+  showToast(`Over #${removed.overNumber} retracted`);
 });
 
 function renderAdminLive() {
-  document.getElementById("aStatOvers").textContent = `${liveState.bowlingOvers.length}.${liveState.ballsInCurrentOver}/8`;
+  const batTeam = appData.teams.find((t) => t.id === liveState.battingTeamId);
+  const bowlTeam = appData.teams.find((t) => t.id === liveState.bowlingTeamId);
+
+  document.getElementById("aInningsBanner").textContent = `Innings ${liveState.currentInnings} of 2 · ${batTeam?.name || ""} Batting vs ${bowlTeam?.name || ""} Bowling`;
+  document.getElementById("aStartInnings2Btn").classList.toggle("hidden", liveState.currentInnings !== 1);
+  document.getElementById("aBackToInnings1Btn").classList.toggle("hidden", liveState.currentInnings !== 2);
+  document.getElementById("aFinishMatchBtn").classList.toggle("hidden", liveState.currentInnings !== 2);
+
+  document.getElementById("aStatOvers").textContent = `${liveState.bowlingOvers.length}/8`;
   document.getElementById("aStatWickets").textContent = `${liveState.wickets}/7`;
   document.getElementById("aStatBatters").textContent = `${liveState.battingOrder.length}/8`;
   const distinctBowlers = new Set(liveState.bowlingOvers.map((o) => o.playerId));
-  if (liveState.currentOverBowlerId) distinctBowlers.add(liveState.currentOverBowlerId);
   document.getElementById("aStatBowlers").textContent = `${distinctBowlers.size}/6`;
 
+  // Batting
   const batRoster = appData.players.filter((p) => p.team_id === liveState.battingTeamId);
   const batEval = window.TournamentRulesEngine.evaluateNextBatters({
     roster: batRoster,
@@ -387,8 +492,10 @@ function renderAdminLive() {
     matchRecords: appData.matchRecords,
     currentBattingOrder: liveState.battingOrder,
     enforce34Pair: liveState.enforce34Pair,
+    teams: appData.teams,
   });
 
+  document.getElementById("aBatTeamLabel").textContent = batTeam?.name || "";
   document.getElementById("aBattingRule").textContent = batEval.ruleNote;
   document.getElementById("aBattingOrder").innerHTML = liveState.battingOrder.length
     ? liveState.battingOrder
@@ -397,11 +504,11 @@ function renderAdminLive() {
           return `<span class="pill">#${b.position} ${p?.name || "?"}</span>`;
         })
         .join("")
-    : `<span class="muted">No batters sent in yet.</span>`;
+    : `<span class="muted">Tap an eligible player below to send Opener #1 & #2.</span>`;
 
   const batUl = document.getElementById("aEligibleBatters");
   batUl.innerHTML = "";
-  batEval.players.forEach(({ player, eligible, reason }) => {
+  batEval.players.forEach(({ player, eligible, shortReason }) => {
     const li = document.createElement("li");
     li.className = `player-item ${eligible ? "eligible" : "blocked"}`;
     li.innerHTML = `
@@ -410,7 +517,7 @@ function renderAdminLive() {
           ${player.name}
           <span class="badge ${player.category === "A" ? "badge-a" : "badge-b"}">Cat ${player.category}</span>
         </div>
-        <div class="player-reason">${reason}</div>
+        <div class="player-reason">${shortReason}</div>
       </div>
       <button class="btn btn-sm" ${eligible ? "" : "disabled"}>Send #${batEval.nextPos}</button>
     `;
@@ -423,6 +530,7 @@ function renderAdminLive() {
     batUl.appendChild(li);
   });
 
+  // Bowling (1-tap per over!)
   const bowlRoster = appData.players.filter((p) => p.team_id === liveState.bowlingTeamId);
   const bowlEval = window.TournamentRulesEngine.evaluateNextBowlers({
     roster: bowlRoster,
@@ -430,13 +538,11 @@ function renderAdminLive() {
     currentMatchNumber: liveState.matchNumber,
     matchRecords: appData.matchRecords,
     currentBowlingOvers: liveState.bowlingOvers,
+    teams: appData.teams,
   });
 
-  const activeBowler = bowlRoster.find((p) => p.id === liveState.currentOverBowlerId);
-  document.getElementById("aBowlingRule").textContent = activeBowler
-    ? `Active: ${activeBowler.name} (Over ${liveState.bowlingOvers.length + 1}, Ball ${liveState.ballsInCurrentOver}/6)`
-    : bowlEval.ruleNote;
-
+  document.getElementById("aBowlTeamLabel").textContent = bowlTeam?.name || "";
+  document.getElementById("aBowlingRule").textContent = bowlEval.ruleNote;
   document.getElementById("aCompletedOvers").innerHTML = liveState.bowlingOvers.length
     ? liveState.bowlingOvers
         .map((o) => {
@@ -444,31 +550,28 @@ function renderAdminLive() {
           return `<span class="pill">Ov ${o.overNumber}: ${p?.name || "?"}</span>`;
         })
         .join("")
-    : `<span class="muted">No overs completed yet.</span>`;
+    : `<span class="muted">Tap a bowler below to log Over #1.</span>`;
 
   const bowlUl = document.getElementById("aEligibleBowlers");
   bowlUl.innerHTML = "";
-  bowlEval.players.forEach(({ player, eligible, reason }) => {
-    const isCurrent = player.id === liveState.currentOverBowlerId;
+  bowlEval.players.forEach(({ player, eligible, shortReason }) => {
     const li = document.createElement("li");
-    li.className = `player-item ${isCurrent ? "active-bowler" : eligible ? "eligible" : "blocked"}`;
+    li.className = `player-item ${eligible ? "eligible" : "blocked"}`;
     li.innerHTML = `
       <div>
         <div class="player-name">
           ${player.name}
           <span class="badge ${player.category === "A" ? "badge-a" : "badge-b"}">Cat ${player.category}</span>
         </div>
-        <div class="player-reason">${isCurrent ? "Currently bowling" : reason}</div>
+        <div class="player-reason">${shortReason}</div>
       </div>
-      <button class="btn btn-sm ${isCurrent ? "btn-warn" : ""}" ${!eligible || liveState.currentOverBowlerId ? "disabled" : ""}>
-        ${isCurrent ? "Bowling" : `Ov #${bowlEval.nextOver}`}
-      </button>
+      <button class="btn btn-sm" ${eligible ? "" : "disabled"}>Log Ov #${bowlEval.nextOver}</button>
     `;
-    if (eligible && !liveState.currentOverBowlerId) {
+    if (eligible) {
       li.querySelector("button").addEventListener("click", () => {
-        liveState.currentOverBowlerId = player.id;
-        liveState.ballsInCurrentOver = 0;
+        liveState.bowlingOvers.push({ overNumber: bowlEval.nextOver, playerId: player.id });
         syncLiveChange();
+        showToast(`Over #${bowlEval.nextOver} logged (${player.name})`);
       });
     }
     bowlUl.appendChild(li);
@@ -486,16 +589,16 @@ function renderAdminTeams() {
     card.innerHTML = `
       <div class="space-between" style="margin-bottom:0.65rem;">
         <input type="text" value="${team.name}" data-team-id="${team.id}" style="font-weight:700; flex:1;" />
-        <span class="muted">A:${roster.filter((p) => p.category === "A").length} B:${roster.filter((p) => p.category === "B").length}</span>
+        <span class="muted">Cat A: ${roster.filter((p) => p.category === "A").length} · Cat B: ${roster.filter((p) => p.category === "B").length}</span>
       </div>
       <ul class="player-list">
         ${roster
           .map(
             (p) => `
           <li class="player-item">
-            <input type="text" value="${p.name}" data-player-id="${p.id}" style="flex:1; min-width:100px;" />
+            <input type="text" value="${p.name}" data-player-id="${p.id}" style="flex:1; min-width:110px;" />
             <div class="row" style="gap:0.3rem;">
-              <button class="btn btn-sm ${p.category === "A" ? "" : "btn-secondary"}" data-cat-id="${p.id}">Cat ${p.category}</button>
+              <button class="btn btn-sm ${p.category === "A" ? "btn-accent" : "btn-secondary"}" data-cat-id="${p.id}">Cat ${p.category}</button>
               <button class="btn btn-sm ${p.is_captain ? "btn-warn" : "btn-secondary"}" data-cap-id="${p.id}">${p.is_captain ? "C" : "Cap"}</button>
             </div>
           </li>
@@ -513,7 +616,7 @@ function renderAdminTeams() {
       if (t) {
         t.name = e.target.value.trim() || t.name;
         syncStaticAndLive();
-        showToast("Team saved");
+        showToast("Team name saved");
       }
     });
   });
@@ -550,79 +653,112 @@ function renderAdminTeams() {
   });
 }
 
-document.getElementById("aResetSampleBtn").addEventListener("click", async () => {
-  if (!confirm("Reset all teams, players, and match history?")) return;
-  const res = window.TournamentDB.resetSample();
-  appData = res.data;
-  liveState = res.live;
-  await syncStaticAndLive();
-  showToast("Reset to sample data");
-});
-
 /* ==================== ADMIN: HISTORY & COOLDOWNS ==================== */
 function renderAdminHistory() {
   const teamId = document.getElementById("cooldownTeamSelect").value || appData.teams[0]?.id;
-  const matchNum = Number(document.getElementById("cooldownMatchSelect").value || 2);
+  const nextMatchNum = window.TournamentRulesEngine.getNextMatchNumber(appData.matchRecords);
+  const cdMatchSel = document.getElementById("cooldownMatchSelect");
+  if (!cdMatchSel.dataset.userTouched) {
+    cdMatchSel.value = String(nextMatchNum);
+  }
+  const matchNum = Number(cdMatchSel.value || nextMatchNum);
   const roster = appData.players.filter((p) => p.team_id === teamId);
 
-  const opBlocked = window.TournamentRulesEngine.getOpenerCooldownIds(teamId, matchNum, appData.matchRecords);
-  const ovBlocked = window.TournamentRulesEngine.getTwoOverCooldownIds(teamId, matchNum, appData.matchRecords);
+  const opBlocked = window.TournamentRulesEngine.getOpenerCooldownDetails(teamId, matchNum, appData.matchRecords, appData.teams);
+  const ovBlocked = window.TournamentRulesEngine.getTwoOverCooldownDetails(teamId, matchNum, appData.matchRecords, appData.teams);
 
   document.getElementById("cooldownTableBody").innerHTML = roster
-    .map(
-      (p) => `
-    <tr>
-      <td><strong>${p.name}</strong></td>
-      <td><span class="badge ${p.category === "A" ? "badge-a" : "badge-b"}">${p.category}</span></td>
-      <td>${opBlocked.has(p.id) ? '<span class="badge badge-block">#5–#8 Only</span>' : '<span class="badge badge-ok">Top-4 OK</span>'}</td>
-      <td>${ovBlocked.has(p.id) ? '<span class="badge badge-block">Max 1 Ov</span>' : '<span class="badge badge-ok">2 Ov OK</span>'}</td>
-    </tr>
-  `
-    )
+    .map((p) => {
+      const op = opBlocked.get(p.id);
+      const ov = ovBlocked.get(p.id);
+      return `
+        <tr>
+          <td><strong>${p.name}</strong></td>
+          <td><span class="badge ${p.category === "A" ? "badge-a" : "badge-b"}">${p.category}</span></td>
+          <td>${op ? `<span class="badge badge-block">#5–#8 (M${op.matchNumber})</span>` : '<span class="badge badge-ok">Top-4 OK</span>'}</td>
+          <td>${ov ? `<span class="badge badge-block">Max 1 (M${ov.matchNumber})</span>` : '<span class="badge badge-ok">2 Ov OK</span>'}</td>
+        </tr>
+      `;
+    })
     .join("");
 
   const histEl = document.getElementById("aMatchHistoryList");
   if (!appData.matchRecords.length) {
-    histEl.innerHTML = `<p class="muted">No saved matches yet.</p>`;
+    histEl.innerHTML = `<p class="muted">No completed matches saved yet.</p>`;
     return;
   }
 
-  histEl.innerHTML = appData.matchRecords
-    .slice()
-    .reverse()
-    .map((m) => {
-      const batT = appData.teams.find((t) => t.id === m.batting_team_id)?.name || m.batting_team_id;
-      const bowlT = appData.teams.find((t) => t.id === m.bowling_team_id)?.name || m.bowling_team_id;
+  // Group innings by match_number for clean display
+  const grouped = new Map();
+  appData.matchRecords.forEach((m) => {
+    if (!grouped.has(m.match_number)) grouped.set(m.match_number, []);
+    grouped.get(m.match_number).push(m);
+  });
+
+  const sortedMatchNums = [...grouped.keys()].sort((a, b) => b - a);
+  histEl.innerHTML = sortedMatchNums
+    .map((mNum) => {
+      const inningsList = grouped.get(mNum);
+      const inningsHtml = inningsList
+        .map((m, idx) => {
+          const batT = appData.teams.find((t) => t.id === m.batting_team_id)?.name || m.batting_team_id;
+          const bowlT = appData.teams.find((t) => t.id === m.bowling_team_id)?.name || m.bowling_team_id;
+          return `
+            <div style="margin-top:0.55rem; padding-top:0.55rem; border-top:1px dashed var(--border);">
+              <div class="space-between">
+                <span style="font-weight:700; font-size:0.84rem;">Innings ${idx + 1}: ${batT} (Bat) vs ${bowlT} (Bowl)</span>
+                <button class="btn btn-sm btn-secondary" data-del-rec="${m.id}">Delete Inn</button>
+              </div>
+              <div class="pill-list">
+                ${(m.batting_order || []).map((b) => `<span class="pill">#${b.position} ${appData.players.find((p) => p.id === b.playerId)?.name || "?"}</span>`).join("") || '<span class="muted">No batting logged</span>'}
+              </div>
+              <div class="pill-list">
+                ${(m.bowling_overs || []).map((o) => `<span class="pill">Ov ${o.overNumber}: ${appData.players.find((p) => p.id === o.playerId)?.name || "?"}</span>`).join("") || '<span class="muted">No overs logged</span>'}
+              </div>
+            </div>
+          `;
+        })
+        .join("");
+
       return `
-        <div class="card" style="background:var(--bg); margin-bottom:0.6rem;">
+        <div class="card" style="background:var(--surface-soft); margin-bottom:0.75rem;">
           <div class="space-between">
-            <strong>Match #${m.match_number}: ${batT} vs ${bowlT}</strong>
-            <button class="btn btn-sm btn-danger" data-del-match="${m.id}">Delete</button>
+            <strong>${formatMatchLabel(mNum)}</strong>
+            <button class="btn btn-sm btn-danger" data-del-matchnum="${mNum}">Delete Match</button>
           </div>
-          <div class="pill-list">
-            ${(m.batting_order || []).map((b) => `<span class="pill">#${b.position} ${appData.players.find((p) => p.id === b.playerId)?.name || "?"}</span>`).join("")}
-          </div>
-          <div class="pill-list">
-            ${(m.bowling_overs || []).map((o) => `<span class="pill">Ov ${o.overNumber}: ${appData.players.find((p) => p.id === o.playerId)?.name || "?"}</span>`).join("")}
-          </div>
+          ${inningsHtml}
         </div>
       `;
     })
     .join("");
 
-  histEl.querySelectorAll("[data-del-match]").forEach((btn) => {
+  histEl.querySelectorAll("[data-del-matchnum]").forEach((btn) => {
     btn.addEventListener("click", async (e) => {
-      const id = e.target.dataset.delMatch;
-      appData.matchRecords = appData.matchRecords.filter((m) => m.id !== id);
-      await window.TournamentDB.deleteMatchRecordCloud(id);
+      const mNum = Number(e.target.dataset.delMatchnum);
+      if (!confirm(`Delete all innings for Match #${mNum}?`)) return;
+      appData.matchRecords = appData.matchRecords.filter((m) => Number(m.match_number) !== mNum);
+      await window.TournamentDB.deleteMatchRecordsByNumberCloud(mNum);
       await syncStaticAndLive();
-      showToast("Match deleted");
+      showToast(`Match #${mNum} deleted`);
+    });
+  });
+
+  histEl.querySelectorAll("[data-del-rec]").forEach((btn) => {
+    btn.addEventListener("click", async (e) => {
+      const id = e.target.dataset.delRec;
+      appData.matchRecords = appData.matchRecords.filter((m) => m.id !== id);
+      await window.TournamentDB.deleteSingleMatchRecordCloud(id);
+      await syncStaticAndLive();
+      showToast("Innings record deleted");
     });
   });
 }
 
 document.getElementById("cooldownTeamSelect").addEventListener("change", renderAdminHistory);
-document.getElementById("cooldownMatchSelect").addEventListener("change", renderAdminHistory);
+document.getElementById("cooldownMatchSelect").addEventListener("change", (e) => {
+  e.target.dataset.userTouched = "1";
+  renderAdminHistory();
+});
 
 /* ==================== ADMIN: SUPABASE SETTINGS ==================== */
 function renderAdminDb() {
@@ -638,7 +774,7 @@ document.getElementById("sbSaveBtn").addEventListener("click", async () => {
   setupRealtimeSubscription();
   if (isSupabaseConnected) {
     await syncStaticAndLive();
-    showToast("Supabase connected & synced!");
+    showToast("Connected & synced!");
   } else {
     renderAll();
     showToast("Switched to Local mode");
@@ -654,7 +790,7 @@ document.getElementById("sbPullBtn").addEventListener("click", async () => {
       renderAll();
       showToast("Pulled latest cloud data!");
     } else {
-      showToast("Cloud tables empty — push local data first");
+      showToast("No cloud teams found yet");
     }
   } catch (err) {
     alert("Pull failed: " + err.message);
