@@ -1,7 +1,7 @@
 {
   "name": "spl26-cricket-tracker",
-  "version": "4.0.0",
-  "description": "SPL26 Live Cricket Tournament Tracker (6-8 Bowlers, Cooldown Served Tracking, 2-Innings)",
+  "version": "6.0.0",
+  "description": "SPL26 Live Cricket Tournament Tracker (Double Round-Robin 12 Matches + Knockouts)",
   "scripts": {
     "build": "node build-env.js",
     "dev": "node build-env.js && npx serve . -l 3000",

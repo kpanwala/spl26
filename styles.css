@@ -155,6 +155,21 @@ main {
   border-radius: 999px;
 }
 
+.status-pill {
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 0.2rem 0.55rem;
+  border-radius: 999px;
+  background: var(--accent-light);
+  color: var(--accent);
+  border: 1px solid var(--accent-border);
+}
+.status-pill.live {
+  background: var(--brand-light);
+  color: var(--brand-dark);
+  border-color: var(--brand-border);
+}
+
 .teams-versus {
   font-size: 1.05rem;
   font-weight: 800;
@@ -187,6 +202,22 @@ main {
 }
 .stat-box .label { font-size: 0.66rem; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.03em; }
 .stat-box .value { font-size: 1.15rem; font-weight: 800; color: var(--brand-dark); margin-top: 0.1rem; }
+
+.summary-strip {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+  margin-bottom: 0.8rem;
+}
+.summary-tile {
+  background: var(--surface-soft);
+  border: 1px solid var(--border);
+  border-radius: 0.7rem;
+  padding: 0.6rem 0.75rem;
+}
+.summary-tile .s-label { font-size: 0.7rem; font-weight: 700; color: var(--muted); text-transform: uppercase; }
+.summary-tile .s-val { font-size: 0.95rem; font-weight: 800; color: var(--brand-dark); margin-top: 0.15rem; }
+.summary-tile .s-sub { font-size: 0.73rem; color: var(--muted); margin-top: 0.1rem; }
 
 .rule-banner {
   background: var(--accent-light);
@@ -239,6 +270,40 @@ main {
 .player-name { font-weight: 700; font-size: 0.93rem; color: var(--text); }
 .player-reason { font-size: 0.77rem; color: var(--muted); margin-top: 0.12rem; }
 
+/* Next Match Planner Player Card */
+.next-player-card {
+  background: var(--surface-soft);
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  padding: 0.7rem 0.8rem;
+}
+.next-player-card.all-clear {
+  background: var(--brand-light);
+  border-color: var(--brand-border);
+}
+.next-player-card.has-limit {
+  background: #ffffff;
+  border-color: var(--border-strong);
+}
+.next-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: 0.45rem;
+}
+.chip {
+  font-size: 0.74rem;
+  font-weight: 700;
+  padding: 0.22rem 0.55rem;
+  border-radius: 0.45rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+.chip-ok { background: #dcfce7; color: #166534; border: 1px solid #86efac; }
+.chip-warn { background: var(--warn-light); color: #92400e; border: 1px solid var(--warn-border); }
+.chip-block { background: var(--danger-light); color: #991b1b; border: 1px solid var(--danger-border); }
+
 details.blocked-accordion {
   background: var(--surface-soft);
   border: 1px solid var(--border);
@@ -249,6 +314,10 @@ details.blocked-accordion {
 details.blocked-accordion[open] {
   border-color: var(--danger-border);
   background: #ffffff;
+}
+details.blocked-accordion.next-acc {
+  background: #ffffff;
+  border-color: var(--border-strong);
 }
 
 details.blocked-accordion summary {
@@ -308,6 +377,34 @@ details.blocked-accordion[open] .acc-chevron { transform: rotate(180deg); color:
   font-weight: 600;
 }
 
+/* Quick 2x2 Team Selector Grid (Mobile-First) */
+.team-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.45rem;
+  margin-bottom: 0.75rem;
+}
+.team-btn {
+  background: var(--surface-soft);
+  color: var(--text);
+  border: 1.5px solid var(--border-strong);
+  border-radius: 0.65rem;
+  padding: 0.6rem 0.55rem;
+  font-weight: 700;
+  font-size: 0.84rem;
+  cursor: pointer;
+  text-align: center;
+  transition: 0.12s;
+  min-height: 44px;
+}
+.team-btn:active { transform: scale(0.97); }
+.team-btn.active {
+  background: var(--brand);
+  color: #ffffff;
+  border-color: var(--brand-dark);
+  box-shadow: 0 2px 8px rgba(4, 120, 87, 0.22);
+}
+
 input, select {
   background: #ffffff;
   color: var(--text);
@@ -364,7 +461,7 @@ button:disabled { opacity: 0.4; cursor: not-allowed; }
   padding: 0.65rem;
   border-radius: 0.6rem;
   font-weight: 800;
-  font-size: 0.92rem;
+  font-size: 0.9rem;
   cursor: pointer;
 }
 .viewer-toggle button.active {
@@ -372,7 +469,7 @@ button:disabled { opacity: 0.4; cursor: not-allowed; }
   color: #ffffff;
 }
 
-.admin-nav {
+.admin-nav, .viewer-nav {
   display: flex;
   gap: 0.35rem;
   background: var(--surface);
@@ -383,19 +480,19 @@ button:disabled { opacity: 0.4; cursor: not-allowed; }
   overflow-x: auto;
   box-shadow: var(--shadow);
 }
-.admin-nav button {
+.admin-nav button, .viewer-nav button {
   flex: 1;
   background: transparent;
   color: var(--muted);
   border: none;
-  padding: 0.6rem 0.65rem;
+  padding: 0.62rem 0.55rem;
   border-radius: 0.6rem;
-  font-weight: 700;
+  font-weight: 800;
   font-size: 0.82rem;
   white-space: nowrap;
   cursor: pointer;
 }
-.admin-nav button.active {
+.admin-nav button.active, .viewer-nav button.active {
   background: var(--brand);
   color: #ffffff;
 }

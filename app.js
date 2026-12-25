@@ -9,8 +9,16 @@ let liveState = window.TournamentDB.loadLocalLive(
 );
 let isSupabaseConnected = window.TournamentDB.initSupabase();
 let isAdmin = sessionStorage.getItem(ADMIN_SESSION_KEY) === "1";
-let viewerPanel = "batting";
-let adminTab = "live";
+
+// Viewer State
+let viewerTab = "live"; // 'live' | 'team' | 'next'
+let viewerPanel = "batting"; // 'batting' | 'bowling' (in Live Match tab)
+let selectedViewerTeamId = appData.teams[0]?.id || "team-1";
+let teamViewSubPanel = "batting"; // 'batting' | 'bowling' (in By Team tab)
+let includeLiveInNextMatch = true;
+
+// Admin State
+let adminTab = "live"; // 'live' | 'teams' | 'history' | 'db'
 
 function showToast(msg) {
   const el = document.getElementById("toast");
@@ -21,10 +29,10 @@ function showToast(msg) {
 }
 
 function formatMatchLabel(num) {
-  if (num <= 6) return `Match #${num}`;
-  if (num === 7) return "Semi-Final 1 (M7)";
-  if (num === 8) return "Semi-Final 2 (M8)";
-  if (num === 9) return "Final (M9)";
+  if (num <= 12) return `Match #${num}`;
+  if (num === 13) return "Semi-Final 1 (M13)";
+  if (num === 14) return "Semi-Final 2 (M14)";
+  if (num === 15) return "Final (M15)";
   return `Match #${num}`;
 }
 
@@ -97,17 +105,124 @@ document.getElementById("adminLogoutBtn").addEventListener("click", () => {
   showToast("Switched to Viewer mode");
 });
 
-/* ==================== SCREEN 1: VIEWER (READ MODE + ACCORDIONS) ==================== */
-document.querySelectorAll("[data-viewer-panel]").forEach((btn) => {
+/* ==================== SHARED HTML HELPERS FOR VIEWER ==================== */
+function renderEligibleListHtml(items, badgeText, emptyText) {
+  if (!items.length) return `<li class="muted" style="padding:0.4rem 0;">${emptyText}</li>`;
+  return items
+    .map(
+      ({ player, shortReason }) => `
+      <li class="player-item eligible">
+        <div>
+          <div class="player-name">
+            ${player.name}
+            <span class="badge ${player.category === "A" ? "badge-a" : "badge-b"}">Cat ${player.category}</span>
+            ${player.is_captain ? '<span class="badge badge-cap">C</span>' : ""}
+          </div>
+          <div class="player-reason">${shortReason}</div>
+        </div>
+        <span class="badge badge-ok">${badgeText}</span>
+      </li>
+    `
+    )
+    .join("");
+}
+
+function renderBlockedAccordionsHtml(items, emptyText) {
+  if (!items.length) return `<p class="muted">${emptyText}</p>`;
+  return items
+    .map(
+      ({ player, shortReason, detailExplanation }) => `
+      <details class="blocked-accordion">
+        <summary>
+          <div>
+            <div class="player-name">
+              ${player.name}
+              <span class="badge ${player.category === "A" ? "badge-a" : "badge-b"}">Cat ${player.category}</span>
+              ${player.is_captain ? '<span class="badge badge-cap">C</span>' : ""}
+            </div>
+            <div class="player-reason">${shortReason}</div>
+          </div>
+          <div>
+            <span class="badge badge-block">Blocked</span>
+            <span class="acc-chevron">▼</span>
+          </div>
+        </summary>
+        <div class="acc-body">${detailExplanation}</div>
+      </details>
+    `
+    )
+    .join("");
+}
+
+function renderTeamSelectorGrid(containerId) {
+  const container = document.getElementById(containerId);
+  if (!container) return;
+  if (!appData.teams.some((t) => t.id === selectedViewerTeamId)) {
+    selectedViewerTeamId = appData.teams[0]?.id || "";
+  }
+  container.innerHTML = appData.teams
+    .map(
+      (t) => `
+      <button type="button" class="team-btn ${t.id === selectedViewerTeamId ? "active" : ""}" data-select-team="${t.id}">
+        ${t.name}
+      </button>
+    `
+    )
+    .join("");
+
+  container.querySelectorAll("[data-select-team]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      selectedViewerTeamId = btn.dataset.selectTeam;
+      renderViewerScreen();
+    });
+  });
+}
+
+/* ==================== SCREEN 1: NORMAL USER (3 TABS) ==================== */
+document.querySelectorAll("[data-viewer-tab]").forEach((btn) => {
   btn.addEventListener("click", () => {
-    viewerPanel = btn.dataset.viewerPanel;
-    document.querySelectorAll("[data-viewer-panel]").forEach((b) => b.classList.remove("active"));
+    viewerTab = btn.dataset.viewerTab;
+    document.querySelectorAll("[data-viewer-tab]").forEach((b) => b.classList.remove("active"));
     btn.classList.add("active");
     renderViewerScreen();
   });
 });
 
+document.querySelectorAll("[data-viewer-panel]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    viewerPanel = btn.dataset.viewerPanel;
+    document.querySelectorAll("[data-viewer-panel]").forEach((b) => b.classList.remove("active"));
+    btn.classList.add("active");
+    renderViewerLiveTab();
+  });
+});
+
+document.querySelectorAll("[data-team-subpanel]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    teamViewSubPanel = btn.dataset.teamSubpanel;
+    document.querySelectorAll("[data-team-subpanel]").forEach((b) => b.classList.remove("active"));
+    btn.classList.add("active");
+    renderViewerTeamTab();
+  });
+});
+
+document.getElementById("nextIncludeLiveChk").addEventListener("change", (e) => {
+  includeLiveInNextMatch = e.target.checked;
+  renderViewerNextMatchTab();
+});
+
 function renderViewerScreen() {
+  document.getElementById("vTab-live").classList.toggle("hidden", viewerTab !== "live");
+  document.getElementById("vTab-team").classList.toggle("hidden", viewerTab !== "team");
+  document.getElementById("vTab-next").classList.toggle("hidden", viewerTab !== "next");
+
+  if (viewerTab === "live") renderViewerLiveTab();
+  if (viewerTab === "team") renderViewerTeamTab();
+  if (viewerTab === "next") renderViewerNextMatchTab();
+}
+
+/* --- VIEWER TAB 1: LIVE MATCH --- */
+function renderViewerLiveTab() {
   const batTeam = appData.teams.find((t) => t.id === liveState.battingTeamId);
   const bowlTeam = appData.teams.find((t) => t.id === liveState.bowlingTeamId);
 
@@ -124,7 +239,7 @@ function renderViewerScreen() {
   document.getElementById("viewerBattingCard").classList.toggle("hidden", viewerPanel !== "batting");
   document.getElementById("viewerBowlingCard").classList.toggle("hidden", viewerPanel !== "bowling");
 
-  // --- Batting Evaluation ---
+  // Batting
   const batRoster = appData.players.filter((p) => p.team_id === liveState.battingTeamId);
   const batEval = window.TournamentRulesEngine.evaluateNextBatters({
     roster: batRoster,
@@ -151,54 +266,18 @@ function renderViewerScreen() {
   const blockedBatters = batEval.players.filter((x) => !x.eligible);
 
   document.getElementById("vEligibleBattersCount").textContent = `${eligibleBatters.length} eligible`;
-  document.getElementById("vEligibleBatters").innerHTML = eligibleBatters.length
-    ? eligibleBatters
-        .map(
-          ({ player, shortReason }) => `
-        <li class="player-item eligible">
-          <div>
-            <div class="player-name">
-              ${player.name}
-              <span class="badge ${player.category === "A" ? "badge-a" : "badge-b"}">Cat ${player.category}</span>
-              ${player.is_captain ? '<span class="badge badge-cap">C</span>' : ""}
-            </div>
-            <div class="player-reason">${shortReason}</div>
-          </div>
-          <span class="badge badge-ok">Can Bat</span>
-        </li>
-      `
-        )
-        .join("")
-    : `<li class="muted" style="padding:0.4rem 0;">No eligible batters remaining.</li>`;
-
+  document.getElementById("vEligibleBatters").innerHTML = renderEligibleListHtml(
+    eligibleBatters,
+    "Can Bat",
+    "No eligible batters remaining."
+  );
   document.getElementById("vBlockedBattersCount").textContent = `${blockedBatters.length} · Tap to see why`;
-  document.getElementById("vBlockedBatters").innerHTML = blockedBatters.length
-    ? blockedBatters
-        .map(
-          ({ player, shortReason, detailExplanation }) => `
-        <details class="blocked-accordion">
-          <summary>
-            <div>
-              <div class="player-name">
-                ${player.name}
-                <span class="badge ${player.category === "A" ? "badge-a" : "badge-b"}">Cat ${player.category}</span>
-                ${player.is_captain ? '<span class="badge badge-cap">C</span>' : ""}
-              </div>
-              <div class="player-reason">${shortReason}</div>
-            </div>
-            <div>
-              <span class="badge badge-block">Blocked</span>
-              <span class="acc-chevron">▼</span>
-            </div>
-          </summary>
-          <div class="acc-body">${detailExplanation}</div>
-        </details>
-      `
-        )
-        .join("")
-    : `<p class="muted">No players blocked right now.</p>`;
+  document.getElementById("vBlockedBatters").innerHTML = renderBlockedAccordionsHtml(
+    blockedBatters,
+    "No players blocked right now."
+  );
 
-  // --- Bowling Evaluation ---
+  // Bowling
   const bowlRoster = appData.players.filter((p) => p.team_id === liveState.bowlingTeamId);
   const bowlEval = window.TournamentRulesEngine.evaluateNextBowlers({
     roster: bowlRoster,
@@ -224,52 +303,262 @@ function renderViewerScreen() {
   const blockedBowlers = bowlEval.players.filter((x) => !x.eligible);
 
   document.getElementById("vEligibleBowlersCount").textContent = `${eligibleBowlers.length} eligible`;
-  document.getElementById("vEligibleBowlers").innerHTML = eligibleBowlers.length
-    ? eligibleBowlers
-        .map(
-          ({ player, shortReason }) => `
-        <li class="player-item eligible">
-          <div>
-            <div class="player-name">
-              ${player.name}
-              <span class="badge ${player.category === "A" ? "badge-a" : "badge-b"}">Cat ${player.category}</span>
-              ${player.is_captain ? '<span class="badge badge-cap">C</span>' : ""}
-            </div>
-            <div class="player-reason">${shortReason}</div>
-          </div>
-          <span class="badge badge-ok">Can Bowl</span>
-        </li>
-      `
-        )
-        .join("")
-    : `<li class="muted" style="padding:0.4rem 0;">All 8 overs completed.</li>`;
-
+  document.getElementById("vEligibleBowlers").innerHTML = renderEligibleListHtml(
+    eligibleBowlers,
+    "Can Bowl",
+    "All 8 overs completed."
+  );
   document.getElementById("vBlockedBowlersCount").textContent = `${blockedBowlers.length} · Tap to see why`;
-  document.getElementById("vBlockedBowlers").innerHTML = blockedBowlers.length
-    ? blockedBowlers
-        .map(
-          ({ player, shortReason, detailExplanation }) => `
-        <details class="blocked-accordion">
-          <summary>
-            <div>
+  document.getElementById("vBlockedBowlers").innerHTML = renderBlockedAccordionsHtml(
+    blockedBowlers,
+    "No bowlers blocked right now."
+  );
+}
+
+/* --- VIEWER TAB 2: BY TEAM (BAT & BOWL FOR ANY SELECTED TEAM) --- */
+function renderViewerTeamTab() {
+  renderTeamSelectorGrid("vTeamSelectorGrid");
+
+  const team = appData.teams.find((t) => t.id === selectedViewerTeamId);
+  const roster = appData.players.filter((p) => p.team_id === selectedViewerTeamId);
+
+  // Determine this team's live innings context (if they are in the current live match)
+  let batOrder = [];
+  let batContextText = `Pre-innings eligibility for ${formatMatchLabel(liveState.matchNumber)}`;
+  let isLiveBatting = false;
+
+  if (liveState.battingTeamId === selectedViewerTeamId) {
+    batOrder = liveState.battingOrder || [];
+    batContextText = `Live Batting · ${formatMatchLabel(liveState.matchNumber)} (Innings ${liveState.currentInnings})`;
+    isLiveBatting = true;
+  } else if (liveState.innings1Snapshot?.battingTeamId === selectedViewerTeamId) {
+    batOrder = liveState.innings1Snapshot.battingOrder || [];
+    batContextText = `Completed Innings 1 Batting · ${formatMatchLabel(liveState.matchNumber)}`;
+  }
+
+  let bowlOvers = [];
+  let bowlContextText = `Pre-innings eligibility for ${formatMatchLabel(liveState.matchNumber)}`;
+  let isLiveBowling = false;
+
+  if (liveState.bowlingTeamId === selectedViewerTeamId) {
+    bowlOvers = liveState.bowlingOvers || [];
+    bowlContextText = `Live Bowling · ${formatMatchLabel(liveState.matchNumber)} (Innings ${liveState.currentInnings})`;
+    isLiveBowling = true;
+  } else if (liveState.innings1Snapshot?.bowlingTeamId === selectedViewerTeamId) {
+    bowlOvers = liveState.innings1Snapshot.bowlingOvers || [];
+    bowlContextText = `Completed Innings 1 Bowling · ${formatMatchLabel(liveState.matchNumber)}`;
+  }
+
+  const statusPill = document.getElementById("vTeamLiveStatus");
+  if (isLiveBatting) {
+    statusPill.textContent = "Currently Batting (Live)";
+    statusPill.className = "status-pill live";
+  } else if (isLiveBowling) {
+    statusPill.textContent = "Currently Bowling (Live)";
+    statusPill.className = "status-pill live";
+  } else {
+    statusPill.textContent = `Checking for ${formatMatchLabel(liveState.matchNumber)}`;
+    statusPill.className = "status-pill";
+  }
+
+  document.getElementById("vTeamSelectedTitle").textContent = team?.name || "Team";
+  document.getElementById("vTeamBattingCard").classList.toggle("hidden", teamViewSubPanel !== "batting");
+  document.getElementById("vTeamBowlingCard").classList.toggle("hidden", teamViewSubPanel !== "bowling");
+
+  // Batting evaluation for selected team
+  const batEval = window.TournamentRulesEngine.evaluateNextBatters({
+    roster,
+    teamId: selectedViewerTeamId,
+    currentMatchNumber: liveState.matchNumber,
+    matchRecords: appData.matchRecords,
+    currentBattingOrder: batOrder,
+    enforce34Pair: liveState.enforce34Pair,
+    teams: appData.teams,
+  });
+
+  document.getElementById("vtBatContext").textContent = batContextText;
+  document.getElementById("vtBattingRule").textContent = batEval.ruleNote;
+  document.getElementById("vtBattingOrder").innerHTML = batOrder.length
+    ? batOrder
+        .map((b) => {
+          const p = roster.find((pl) => pl.id === b.playerId);
+          return `<span class="pill">#${b.position} ${p?.name || "?"} (${p?.category})</span>`;
+        })
+        .join("")
+    : `<span class="muted">No batters logged in this innings yet.</span>`;
+
+  const tEligBat = batEval.players.filter((x) => x.eligible);
+  const tBlockBat = batEval.players.filter((x) => !x.eligible);
+  document.getElementById("vtEligBatCount").textContent = `${tEligBat.length} eligible`;
+  document.getElementById("vtEligBatList").innerHTML = renderEligibleListHtml(
+    tEligBat,
+    "Can Bat",
+    "No eligible batters remaining."
+  );
+  document.getElementById("vtBlockBatCount").textContent = `${tBlockBat.length} · Tap to see why`;
+  document.getElementById("vtBlockBatList").innerHTML = renderBlockedAccordionsHtml(
+    tBlockBat,
+    "No players blocked for batting."
+  );
+
+  // Bowling evaluation for selected team
+  const bowlEval = window.TournamentRulesEngine.evaluateNextBowlers({
+    roster,
+    teamId: selectedViewerTeamId,
+    currentMatchNumber: liveState.matchNumber,
+    matchRecords: appData.matchRecords,
+    currentBowlingOvers: bowlOvers,
+    teams: appData.teams,
+  });
+
+  document.getElementById("vtBowlContext").textContent = bowlContextText;
+  document.getElementById("vtBowlingRule").textContent = bowlEval.ruleNote;
+  document.getElementById("vtCompletedOvers").innerHTML = bowlOvers.length
+    ? bowlOvers
+        .map((o) => {
+          const p = roster.find((pl) => pl.id === o.playerId);
+          return `<span class="pill">Ov ${o.overNumber}: ${p?.name || "?"} (${p?.category})</span>`;
+        })
+        .join("")
+    : `<span class="muted">No overs bowled in this innings yet.</span>`;
+
+  const tEligBowl = bowlEval.players.filter((x) => x.eligible);
+  const tBlockBowl = bowlEval.players.filter((x) => !x.eligible);
+  document.getElementById("vtEligBowlCount").textContent = `${tEligBowl.length} eligible`;
+  document.getElementById("vtEligBowlList").innerHTML = renderEligibleListHtml(
+    tEligBowl,
+    "Can Bowl",
+    "All 8 overs completed."
+  );
+  document.getElementById("vtBlockBowlCount").textContent = `${tBlockBowl.length} · Tap to see why`;
+  document.getElementById("vtBlockBowlList").innerHTML = renderBlockedAccordionsHtml(
+    tBlockBowl,
+    "No bowlers blocked right now."
+  );
+}
+
+/* --- VIEWER TAB 3: NEXT MATCH PLANNER (WHAT PLAYERS CAN DO WHAT) --- */
+function renderViewerNextMatchTab() {
+  renderTeamSelectorGrid("vNextTeamSelectorGrid");
+
+  const team = appData.teams.find((t) => t.id === selectedViewerTeamId);
+  const roster = appData.players.filter((p) => p.team_id === selectedViewerTeamId);
+  const liveActive = window.TournamentRulesEngine.hasLiveActivity(liveState);
+
+  const liveToggleWrap = document.getElementById("nextIncludeLiveWrap");
+  liveToggleWrap.classList.toggle("hidden", !liveActive);
+  document.getElementById("nextIncludeLiveChk").checked = includeLiveInNextMatch;
+  document.getElementById("nextLiveMatchNumSpan").textContent = formatMatchLabel(liveState.matchNumber);
+
+  // Target match number: if live match is active & included, preview match AFTER live match;
+  // otherwise preview the upcoming next match from DB.
+  const dbNextMatch = window.TournamentRulesEngine.getNextMatchNumber(appData.matchRecords);
+  const targetMatchNum =
+    liveActive && includeLiveInNextMatch ? Math.min(15, Number(liveState.matchNumber) + 1) : dbNextMatch;
+
+  const recordsForProjection = window.TournamentRulesEngine.buildProjectedRecords(
+    appData.matchRecords,
+    liveState,
+    liveActive && includeLiveInNextMatch
+  );
+
+  const opCooldown = window.TournamentRulesEngine.getOpenerCooldownDetails(
+    selectedViewerTeamId,
+    targetMatchNum,
+    recordsForProjection,
+    appData.teams
+  );
+  const ovCooldown = window.TournamentRulesEngine.getTwoOverCooldownDetails(
+    selectedViewerTeamId,
+    targetMatchNum,
+    recordsForProjection,
+    appData.teams
+  );
+
+  document.getElementById("vNextTitle").textContent = `${team?.name || "Team"} · ${formatMatchLabel(targetMatchNum)}`;
+  document.getElementById("vNextSubtitle").textContent =
+    liveActive && includeLiveInNextMatch
+      ? `Projected after ongoing ${formatMatchLabel(liveState.matchNumber)} finishes.`
+      : `Based on saved completed matches in database.`;
+
+  // Summary counts
+  const top4Ok = roster.filter((p) => !opCooldown.has(p.id));
+  const top4A = top4Ok.filter((p) => p.category === "A").length;
+  const top4B = top4Ok.filter((p) => p.category === "B").length;
+
+  const twoOvOk = roster.filter((p) => !ovCooldown.has(p.id));
+  const twoOvA = twoOvOk.filter((p) => p.category === "A").length;
+  const twoOvB = twoOvOk.filter((p) => p.category === "B").length;
+
+  document.getElementById("vNextTop4Summary").textContent = `${top4Ok.length} / ${roster.length} Players`;
+  document.getElementById("vNextTop4Cat").textContent = `Cat A: ${top4A} · Cat B: ${top4B}`;
+  document.getElementById("vNext2OvSummary").textContent = `${twoOvOk.length} / ${roster.length} Players`;
+  document.getElementById("vNext2OvCat").textContent = `Cat A: ${twoOvA} · Cat B: ${twoOvB}`;
+
+  // Sort: fully unrestricted players first, then players with restrictions
+  const rows = roster
+    .map((p) => ({
+      player: p,
+      op: opCooldown.get(p.id) || null,
+      ov: ovCooldown.get(p.id) || null,
+    }))
+    .sort((a, b) => Number(Boolean(a.op || a.ov)) - Number(Boolean(b.op || b.ov)));
+
+  document.getElementById("vNextPlayerList").innerHTML = rows
+    .map(({ player, op, ov }) => {
+      const batChip = op
+        ? `<span class="chip chip-block">🚫 Bat #5–#8 Only (M${op.matchNumber} · ${op.matchesServed}/2 served)</span>`
+        : `<span class="chip chip-ok">✅ Can Open / Top-4 (#1–#4)</span>`;
+      const bowlChip = ov
+        ? `<span class="chip chip-warn">⚠️ Bowl Max 1 Over (2 ov in M${ov.matchNumber})</span>`
+        : `<span class="chip chip-ok">✅ Can Bowl 2 Overs</span>`;
+
+      if (!op && !ov) {
+        return `
+          <div class="next-player-card all-clear">
+            <div class="space-between">
               <div class="player-name">
                 ${player.name}
                 <span class="badge ${player.category === "A" ? "badge-a" : "badge-b"}">Cat ${player.category}</span>
                 ${player.is_captain ? '<span class="badge badge-cap">C</span>' : ""}
               </div>
-              <div class="player-reason">${shortReason}</div>
+              <span class="badge badge-ok">No Limits</span>
             </div>
-            <div>
-              <span class="badge badge-block">Blocked</span>
-              <span class="acc-chevron">▼</span>
+            <div class="next-chips">${batChip}${bowlChip}</div>
+          </div>
+        `;
+      }
+
+      const reasons = [];
+      if (op) {
+        reasons.push(
+          `<strong>Batting (#5–#8 only):</strong> Opened at #${op.position} in <strong>Match #${op.matchNumber} vs ${op.opponentName}</strong> (${op.matchesServed}/2 cooldown matches served). Unlocks after 2 wickets fall.`
+        );
+      }
+      if (ov) {
+        reasons.push(
+          `<strong>Bowling (Max 1 over):</strong> Bowled 2 overs (Overs #${ov.overs.join(", #")}) in team's last match (<strong>Match #${ov.matchNumber} vs ${ov.opponentName}</strong>). Can still bowl 1 over.`
+        );
+      }
+
+      return `
+        <details class="blocked-accordion next-acc">
+          <summary>
+            <div style="flex:1;">
+              <div class="player-name">
+                ${player.name}
+                <span class="badge ${player.category === "A" ? "badge-a" : "badge-b"}">Cat ${player.category}</span>
+                ${player.is_captain ? '<span class="badge badge-cap">C</span>' : ""}
+              </div>
+              <div class="next-chips">${batChip}${bowlChip}</div>
             </div>
+            <span class="acc-chevron">▼</span>
           </summary>
-          <div class="acc-body">${detailExplanation}</div>
+          <div class="acc-body">${reasons.join("<br/><br/>")}</div>
         </details>
-      `
-        )
-        .join("")
-    : `<p class="muted">No bowlers blocked right now.</p>`;
+      `;
+    })
+    .join("");
 }
 
 /* ==================== ADMIN NAVIGATION ==================== */

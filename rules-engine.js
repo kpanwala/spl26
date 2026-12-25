@@ -1,40 +1,80 @@
 /**
- * SPL26 Tournament Rules Engine (v4)
+ * SPL26 Tournament Rules Engine (v5)
  * - Cooldowns are counted per match played by the respective team (even if a player did not bat
- *   because openers finished the game with 0 wickets down, or did not bowl — that match STILL
- *   counts as 1 cooldown match served!).
- * - Batting:
- *    1) Openers (#1 & #2): Must be 1 Cat A + 1 Cat B.
- *    2) Opener Cooldown: Anyone who opened (#1 or #2) in their team's last 2 played matches
- *       CANNOT bat in #1-#4 (must wait until 2 wickets fall, i.e., #5-#8).
- *       If the openers finish a match without losing a wicket, that match counts as 1 match served
- *       for everyone currently on cooldown.
- *    3) #3 & #4: Optional Cat A + Cat B pairing (toggleable, enabled by default).
- * - Bowling:
- *    1) Minimum 6 distinct bowlers across 8 overs — 7 or 8 bowlers are ALSO allowed!
- *    2) Max 2 overs per bowler; at most 1 Cat A bowler and at most 1 Cat B bowler can bowl 2 overs
- *       (two Cat A bowlers cannot bowl 2 overs each, and two Cat B bowlers cannot bowl 2 overs each).
- *    3) No consecutive overs.
- *    4) 2-Over Cooldown: Anyone who bowled 2 overs in their team's LAST played match CANNOT bowl
- *       2 overs in this match (max 1 over).
+ *   because openers finished with 0 wickets down — that match still counts as 1 cooldown match served!).
+ * - Supports 6, 7, or 8 bowlers (minimum 6 distinct bowlers).
+ * - Max 2 overs per bowler; at most 1 Cat A and 1 Cat B bowler can bowl 2 overs each.
+ * - Includes live-aware projection helper for the Normal User "Next Match" planner tab.
  */
 
 window.TournamentRulesEngine = {
   getNextMatchNumber(matchRecords) {
     if (!matchRecords || !matchRecords.length) return 1;
     const maxNum = Math.max(...matchRecords.map((m) => Number(m.match_number) || 0));
-    return Math.min(12, maxNum + 1);
+    return Math.min(15, maxNum + 1);
   },
 
   getTeamName(teams, teamId) {
     return (teams || []).find((t) => t.id === teamId)?.name || teamId;
   },
 
+  hasLiveActivity(liveState) {
+    if (!liveState) return false;
+    return Boolean(
+      liveState.innings1Snapshot ||
+        (liveState.battingOrder && liveState.battingOrder.length > 0) ||
+        (liveState.bowlingOvers && liveState.bowlingOvers.length > 0)
+    );
+  },
+
   /**
-   * Returns sorted (most recent first) distinct match numbers that `teamId` participated in
-   * before `currentMatchNumber` (whether batting or bowling — so even a 0-wicket chase or
-   * unbatted match counts as a match played & served).
+   * Builds a combined matchRecords array including the ongoing live match as virtual records
+   * so users can preview Next Match eligibility even before the admin taps "Finish Match".
    */
+  buildProjectedRecords(matchRecords, liveState, includeLive = true) {
+    const base = [...(matchRecords || [])];
+    if (!includeLive || !this.hasLiveActivity(liveState)) return base;
+
+    const mNum = Number(liveState.matchNumber);
+    // Avoid duplicating if already saved for this match number
+    const filtered = base.filter((m) => Number(m.match_number) !== mNum);
+
+    if (liveState.innings1Snapshot) {
+      const s1 = liveState.innings1Snapshot;
+      filtered.push({
+        id: `live-proj-inn1-${mNum}`,
+        match_number: mNum,
+        batting_team_id: s1.battingTeamId,
+        bowling_team_id: s1.bowlingTeamId,
+        batting_order: [...(s1.battingOrder || [])],
+        bowling_overs: [...(s1.bowlingOvers || [])],
+      });
+    }
+
+    if ((liveState.battingOrder || []).length > 0 || (liveState.bowlingOvers || []).length > 0) {
+      filtered.push({
+        id: `live-proj-curr-${mNum}`,
+        match_number: mNum,
+        batting_team_id: liveState.battingTeamId,
+        bowling_team_id: liveState.bowlingTeamId,
+        batting_order: [...(liveState.battingOrder || [])],
+        bowling_overs: [...(liveState.bowlingOvers || [])],
+      });
+    } else if (liveState.innings1Snapshot) {
+      // Innings 2 just started with 0 logs yet — still register the reverse pairing as part of Match mNum
+      filtered.push({
+        id: `live-proj-curr-empty-${mNum}`,
+        match_number: mNum,
+        batting_team_id: liveState.battingTeamId,
+        bowling_team_id: liveState.bowlingTeamId,
+        batting_order: [],
+        bowling_overs: [],
+      });
+    }
+
+    return filtered;
+  },
+
   getTeamPlayedMatchNumbers(teamId, currentMatchNumber, matchRecords) {
     const nums = new Set();
     (matchRecords || []).forEach((m) => {
@@ -49,15 +89,9 @@ window.TournamentRulesEngine = {
     return [...nums].sort((a, b) => b - a);
   },
 
-  /**
-   * Returns Map<playerId, { matchNumber, position, opponentName, matchesServed, totalCooldown }>
-   * for players who opened (#1 or #2) in this team's LAST 2 played matches before currentMatchNumber.
-   * Because it checks the team's last 2 played matches, any subsequent match where openers finish
-   * the innings (0 wickets down) automatically counts as 1 match served!
-   */
   getOpenerCooldownDetails(teamId, currentMatchNumber, matchRecords, teams = []) {
     const playedNums = this.getTeamPlayedMatchNumbers(teamId, currentMatchNumber, matchRecords);
-    const lastTwoNums = playedNums.slice(0, 2); // index 0 = 0 matches served, index 1 = 1 match served
+    const lastTwoNums = playedNums.slice(0, 2);
 
     const map = new Map();
     lastTwoNums.forEach((mNum, idx) => {
@@ -73,7 +107,7 @@ window.TournamentRulesEngine = {
             matchNumber: mNum,
             position: entry.position,
             opponentName: oppName,
-            matchesServed: idx, // 0 = first match of cooldown; 1 = 1 match already served (final cooldown match)
+            matchesServed: idx,
             totalCooldown: 2,
           });
         }
@@ -82,10 +116,6 @@ window.TournamentRulesEngine = {
     return map;
   },
 
-  /**
-   * Returns Map<playerId, { matchNumber, overs: number[], opponentName }>
-   * for players who bowled 2 overs in this team's MOST RECENT played match before currentMatchNumber.
-   */
   getTwoOverCooldownDetails(teamId, currentMatchNumber, matchRecords, teams = []) {
     const playedNums = this.getTeamPlayedMatchNumbers(teamId, currentMatchNumber, matchRecords);
     const map = new Map();
@@ -176,7 +206,7 @@ window.TournamentRulesEngine = {
         const info = openerCooldown.get(player.id);
         const progressNote =
           info.matchesServed === 1
-            ? `Cooldown progress: <strong>1 of 2 matches served</strong> (this is his final cooldown match; even if he doesn't bat today, he unlocks for Top-4 next match).`
+            ? `Cooldown progress: <strong>1 of 2 matches served</strong> (final cooldown match; unlocks for Top-4 next match even if he doesn't bat today).`
             : `Cooldown progress: <strong>0 of 2 matches served</strong> (this match counts as 1 match served even if no wickets fall).`;
         return {
           player,
@@ -300,7 +330,6 @@ window.TournamentRulesEngine = {
           };
         }
 
-        // Only block a 2nd over if giving it would prevent reaching the minimum 6 distinct bowlers
         const newBowlersNeeded = Math.max(0, 6 - distinctBowlersUsed);
         if (oversRemainingAfterThis < newBowlersNeeded) {
           return {
@@ -319,7 +348,7 @@ window.TournamentRulesEngine = {
         };
       }
 
-      // bowled === 0: Fresh bowler is ALWAYS eligible (6th, 7th, or 8th bowler all allowed!)
+      // bowled === 0: Fresh bowler is always eligible (6th, 7th, or 8th bowler allowed!)
       return {
         player,
         eligible: true,

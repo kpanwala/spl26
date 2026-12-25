@@ -14,7 +14,7 @@ CREATE TABLE IF NOT EXISTS players (
 
 CREATE TABLE IF NOT EXISTS match_records (
     id TEXT PRIMARY KEY,
-    match_number INT NOT NULL CHECK (match_number BETWEEN 1 AND 12),
+    match_number INT NOT NULL CHECK (match_number BETWEEN 1 AND 20),
     batting_team_id TEXT NOT NULL REFERENCES teams(id) ON DELETE CASCADE,
     bowling_team_id TEXT NOT NULL REFERENCES teams(id) ON DELETE CASCADE,
     batting_order JSONB NOT NULL DEFAULT '[]'::jsonb,

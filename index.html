@@ -20,73 +20,181 @@
   </header>
 
   <main>
-    <!-- SCREEN 1: READ MODE (DEFAULT LIVE VIEWER) -->
+    <!-- ==================== SCREEN 1: NORMAL USER MODE (3 TABS) ==================== -->
     <section id="viewerScreen">
-      <div class="card match-hero">
-        <div class="match-top">
-          <span id="vMatchLabel" class="match-pill">Match #1</span>
-          <span id="vInningsPill" class="innings-pill">Innings 1 of 2</span>
+      <div class="viewer-nav">
+        <button class="active" data-viewer-tab="live">🔴 Live Match</button>
+        <button data-viewer-tab="team">👥 By Team</button>
+        <button data-viewer-tab="next">📅 Next Match</button>
+      </div>
+
+      <!-- VIEWER TAB 1: LIVE MATCH -->
+      <div id="vTab-live">
+        <div class="card match-hero">
+          <div class="match-top">
+            <span id="vMatchLabel" class="match-pill">Match #1</span>
+            <span id="vInningsPill" class="innings-pill">Innings 1 of 2</span>
+          </div>
+          <div id="vTeamsVersus" class="teams-versus">Loading teams...</div>
+          <div class="scoreboard">
+            <div class="stat-box"><div class="label">Overs</div><div class="value" id="vStatOvers">0/8</div></div>
+            <div class="stat-box"><div class="label">Wickets</div><div class="value" id="vStatWickets">0/7</div></div>
+            <div class="stat-box"><div class="label">Batters</div><div class="value" id="vStatBatters">0/8</div></div>
+            <div class="stat-box"><div class="label">Bowlers</div><div class="value" id="vStatBowlers">0/6+</div></div>
+          </div>
         </div>
-        <div id="vTeamsVersus" class="teams-versus">Loading teams...</div>
-        <div class="scoreboard">
-          <div class="stat-box"><div class="label">Overs</div><div class="value" id="vStatOvers">0/8</div></div>
-          <div class="stat-box"><div class="label">Wickets</div><div class="value" id="vStatWickets">0/7</div></div>
-          <div class="stat-box"><div class="label">Batters</div><div class="value" id="vStatBatters">0/8</div></div>
-          <div class="stat-box"><div class="label">Bowlers</div><div class="value" id="vStatBowlers">0/6+</div></div>
+
+        <div class="viewer-toggle">
+          <button class="active" data-viewer-panel="batting">🏏 Next Batter</button>
+          <button data-viewer-panel="bowling">⚾ Next Bowler</button>
+        </div>
+
+        <div id="viewerBattingCard" class="card">
+          <div class="card-title">
+            <span>Who Can Bat Next</span>
+            <span id="vBatTeamName" class="muted"></span>
+          </div>
+          <div id="vBattingRule" class="rule-banner"></div>
+          <div class="muted" style="font-size:0.74rem; font-weight:700; text-transform:uppercase;">Batting Order So Far</div>
+          <div id="vBattingOrder" class="pill-list"></div>
+
+          <div class="section-label eligible-label">
+            <span>Eligible to Bat Next</span>
+            <span id="vEligibleBattersCount"></span>
+          </div>
+          <ul id="vEligibleBatters" class="player-list"></ul>
+
+          <div class="section-label blocked-label">
+            <span>Blocked / Unavailable</span>
+            <span id="vBlockedBattersCount"></span>
+          </div>
+          <div id="vBlockedBatters" class="player-list"></div>
+        </div>
+
+        <div id="viewerBowlingCard" class="card hidden">
+          <div class="card-title">
+            <span>Who Can Bowl Next Over</span>
+            <span id="vBowlTeamName" class="muted"></span>
+          </div>
+          <div id="vBowlingRule" class="rule-banner"></div>
+          <div class="muted" style="font-size:0.74rem; font-weight:700; text-transform:uppercase;">Completed Overs</div>
+          <div id="vCompletedOvers" class="pill-list"></div>
+
+          <div class="section-label eligible-label">
+            <span>Eligible to Bowl Next Over</span>
+            <span id="vEligibleBowlersCount"></span>
+          </div>
+          <ul id="vEligibleBowlers" class="player-list"></ul>
+
+          <div class="section-label blocked-label">
+            <span>Blocked / Unavailable</span>
+            <span id="vBlockedBowlersCount"></span>
+          </div>
+          <div id="vBlockedBowlers" class="player-list"></div>
         </div>
       </div>
 
-      <div class="viewer-toggle">
-        <button class="active" data-viewer-panel="batting">🏏 Next Batter</button>
-        <button data-viewer-panel="bowling">⚾ Next Bowler</button>
+      <!-- VIEWER TAB 2: BY TEAM (BAT & BOWL FOR ANY TEAM) -->
+      <div id="vTab-team" class="hidden">
+        <div class="card">
+          <div class="card-title">
+            <span>Select a Team</span>
+            <span id="vTeamLiveStatus" class="status-pill">Checking</span>
+          </div>
+          <div id="vTeamSelectorGrid" class="team-grid"></div>
+        </div>
+
+        <div class="viewer-toggle">
+          <button class="active" data-team-subpanel="batting">🏏 Who Can Bat</button>
+          <button data-team-subpanel="bowling">⚾ Who Can Bowl</button>
+        </div>
+
+        <div id="vTeamBattingCard" class="card">
+          <div class="card-title">
+            <span id="vTeamSelectedTitle">Team</span>
+            <span id="vtBatContext" class="muted"></span>
+          </div>
+          <div id="vtBattingRule" class="rule-banner"></div>
+          <div class="muted" style="font-size:0.74rem; font-weight:700; text-transform:uppercase;">Batting Order</div>
+          <div id="vtBattingOrder" class="pill-list"></div>
+
+          <div class="section-label eligible-label">
+            <span>Eligible to Bat</span>
+            <span id="vtEligBatCount"></span>
+          </div>
+          <ul id="vtEligBatList" class="player-list"></ul>
+
+          <div class="section-label blocked-label">
+            <span>Blocked / Unavailable</span>
+            <span id="vtBlockBatCount"></span>
+          </div>
+          <div id="vtBlockBatList" class="player-list"></div>
+        </div>
+
+        <div id="vTeamBowlingCard" class="card hidden">
+          <div class="card-title">
+            <span>Bowling Eligibility</span>
+            <span id="vtBowlContext" class="muted"></span>
+          </div>
+          <div id="vtBowlingRule" class="rule-banner"></div>
+          <div class="muted" style="font-size:0.74rem; font-weight:700; text-transform:uppercase;">Overs Bowled</div>
+          <div id="vtCompletedOvers" class="pill-list"></div>
+
+          <div class="section-label eligible-label">
+            <span>Eligible to Bowl</span>
+            <span id="vtEligBowlCount"></span>
+          </div>
+          <ul id="vtEligBowlList" class="player-list"></ul>
+
+          <div class="section-label blocked-label">
+            <span>Blocked / Unavailable</span>
+            <span id="vtBlockBowlCount"></span>
+          </div>
+          <div id="vtBlockBowlList" class="player-list"></div>
+        </div>
       </div>
 
-      <div id="viewerBattingCard" class="card">
-        <div class="card-title">
-          <span>Who Can Bat Next</span>
-          <span id="vBatTeamName" class="muted"></span>
+      <!-- VIEWER TAB 3: NEXT MATCH PLANNER -->
+      <div id="vTab-next" class="hidden">
+        <div class="card">
+          <div class="card-title">
+            <span>Select a Team</span>
+          </div>
+          <div id="vNextTeamSelectorGrid" class="team-grid"></div>
+          <label id="nextIncludeLiveWrap" class="row muted hidden" style="margin-top:0.2rem;">
+            <input type="checkbox" id="nextIncludeLiveChk" checked />
+            Include ongoing <strong id="nextLiveMatchNumSpan" style="color:var(--text);">Match #1</strong> in next-match projection
+          </label>
         </div>
-        <div id="vBattingRule" class="rule-banner"></div>
-        <div class="muted" style="font-size:0.74rem; font-weight:700; text-transform:uppercase;">Batting Order So Far</div>
-        <div id="vBattingOrder" class="pill-list"></div>
 
-        <div class="section-label eligible-label">
-          <span>Eligible to Bat Next</span>
-          <span id="vEligibleBattersCount"></span>
-        </div>
-        <ul id="vEligibleBatters" class="player-list"></ul>
+        <div class="card">
+          <div class="card-title">
+            <span id="vNextTitle">Next Match Planner</span>
+          </div>
+          <p id="vNextSubtitle" class="muted" style="margin-bottom:0.75rem;"></p>
 
-        <div class="section-label blocked-label">
-          <span>Blocked / Unavailable</span>
-          <span id="vBlockedBattersCount"></span>
-        </div>
-        <div id="vBlockedBatters" class="player-list"></div>
-      </div>
+          <div class="summary-strip">
+            <div class="summary-tile">
+              <div class="s-label">Can Open / Top-4</div>
+              <div class="s-val" id="vNextTop4Summary">0 / 8</div>
+              <div class="s-sub" id="vNextTop4Cat">Cat A: 0 · Cat B: 0</div>
+            </div>
+            <div class="summary-tile">
+              <div class="s-label">Can Bowl 2 Overs</div>
+              <div class="s-val" id="vNext2OvSummary">0 / 8</div>
+              <div class="s-sub" id="vNext2OvCat">Cat A: 0 · Cat B: 0</div>
+            </div>
+          </div>
 
-      <div id="viewerBowlingCard" class="card hidden">
-        <div class="card-title">
-          <span>Who Can Bowl Next Over</span>
-          <span id="vBowlTeamName" class="muted"></span>
+          <div class="muted" style="font-size:0.74rem; font-weight:700; text-transform:uppercase; margin-bottom:0.45rem;">
+            Player Eligibility (Tap restricted players for details)
+          </div>
+          <div id="vNextPlayerList" class="player-list"></div>
         </div>
-        <div id="vBowlingRule" class="rule-banner"></div>
-        <div class="muted" style="font-size:0.74rem; font-weight:700; text-transform:uppercase;">Completed Overs</div>
-        <div id="vCompletedOvers" class="pill-list"></div>
-
-        <div class="section-label eligible-label">
-          <span>Eligible to Bowl Next Over</span>
-          <span id="vEligibleBowlersCount"></span>
-        </div>
-        <ul id="vEligibleBowlers" class="player-list"></ul>
-
-        <div class="section-label blocked-label">
-          <span>Blocked / Unavailable</span>
-          <span id="vBlockedBowlersCount"></span>
-        </div>
-        <div id="vBlockedBowlers" class="player-list"></div>
       </div>
     </section>
 
-    <!-- SCREEN 2: ADMIN VIEW (AFTER LOGIN) -->
+    <!-- ==================== SCREEN 2: ADMIN VIEW (AFTER LOGIN) ==================== -->
     <section id="adminScreen" class="hidden">
       <div class="admin-nav">
         <button class="active" data-admin-tab="live">Live Match</button>
@@ -113,9 +221,15 @@
                 <option value="4">Match 4</option>
                 <option value="5">Match 5</option>
                 <option value="6">Match 6</option>
-                <option value="7">Semi-Final 1 (7)</option>
-                <option value="8">Semi-Final 2 (8)</option>
-                <option value="9">Final (9)</option>
+                <option value="7">Match 7</option>
+                <option value="8">Match 8</option>
+                <option value="9">Match 9</option>
+                <option value="10">Match 10</option>
+                <option value="11">Match 11</option>
+                <option value="12">Match 12</option>
+                <option value="13">Semi-Final 1 (13)</option>
+                <option value="14">Semi-Final 2 (14)</option>
+                <option value="15">Final (15)</option>
               </select>
             </label>
             <label style="font-size:0.78rem; font-weight:700; color:var(--muted); flex:1; min-width:130px;">
@@ -189,9 +303,15 @@
               <option value="4">Match 4</option>
               <option value="5">Match 5</option>
               <option value="6">Match 6</option>
-              <option value="7">Semi-Final 1 (7)</option>
-              <option value="8">Semi-Final 2 (8)</option>
-              <option value="9">Final (9)</option>
+              <option value="7">Match 7</option>
+              <option value="8">Match 8</option>
+              <option value="9">Match 9</option>
+              <option value="10">Match 10</option>
+              <option value="11">Match 11</option>
+              <option value="12">Match 12</option>
+              <option value="13">Semi-Final 1 (13)</option>
+              <option value="14">Semi-Final 2 (14)</option>
+              <option value="15">Final (15)</option>
             </select>
           </div>
           <table>
